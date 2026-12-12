@@ -8,7 +8,7 @@ export default {
   "id": "chalk-giant",
   "name": "The Recut Giant",
   "emoji": "⛰️",
-  "status": "test",
+  "status": "live",
   "start": "hillside",
   "completion": {
     "milestone": "chalk-giant-investigated",

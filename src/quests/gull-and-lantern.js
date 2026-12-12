@@ -8,7 +8,7 @@ export default {
   "id": "gull-and-lantern",
   "name": "Death at the Gull & Lantern",
   "emoji": "🕯️",
-  "status": "test",
+  "status": "live",
   "start": "common-room",
   "completion": {
     "milestone": "gull-and-lantern-solved",

@@ -7,7 +7,7 @@ export default {
   id: 'ash-sealed-ledger',
   name: 'The Ash-Sealed Ledger',
   emoji: '📕',
-  status: 'test',
+  status: 'live',
   start: 'archive-desk',
   requires: {
     facts: ['road-elaris-marker'],

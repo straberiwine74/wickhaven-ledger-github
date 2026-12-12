@@ -8,7 +8,7 @@ export default {
   "id": "empty-ferry",
   "name": "The Empty Ferry",
   "emoji": "⛴️",
-  "status": "test",
+  "status": "live",
   "start": "quay",
   "completion": {
     "milestone": "empty-ferry-investigated",

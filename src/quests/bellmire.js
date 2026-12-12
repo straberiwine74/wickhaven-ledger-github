@@ -8,7 +8,7 @@ export default {
   "id": "bellmire",
   "name": "The Bell in the Mire",
   "emoji": "🔔",
-  "status": "test",
+  "status": "live",
   "start": "causeway",
   "completion": {
     "milestone": "bellmire-investigated",

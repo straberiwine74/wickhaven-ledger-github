@@ -8,7 +8,7 @@ export default {
   "id": "saltings-house",
   "name": "The Light at Saltings House",
   "emoji": "👻",
-  "status": "test",
+  "status": "live",
   "start": "lane",
   "completion": {
     "milestone": "saltings-house-visited",

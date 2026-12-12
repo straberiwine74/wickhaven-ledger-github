@@ -7,7 +7,7 @@ export default {
   id: 'impossible-road',
   name: 'The Road That Shouldn’t Be There',
   emoji: '🛤️',
-  status: 'test',
+  status: 'live',
   start: 'last-farm',
   completion: {
     milestone: 'impossible-road-survey',

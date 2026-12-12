@@ -6,7 +6,7 @@ export default {
   id: 'eastern-lights',
   name: 'Lights Past the Eastern Road',
   emoji: '🔵',
-  status: 'test',
+  status: 'live',
   start: 'last-lantern',
   completion: {
     milestone: 'eastern-lights-watch',
