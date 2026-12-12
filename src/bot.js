@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits, Partials, MessageFlags } from 'discord.js';
 import pg from 'pg';
 import { TestLedger } from './store.js';
-import { countWords } from './activity.js';
+import { countWords, serverDay } from './activity.js';
 import { ProxyTracker, isAppReply } from './proxy.js';
 import { commands, handleCommand } from './commands.js';
 import { UserError } from './admin.js';
@@ -57,7 +57,7 @@ async function publishPending(){
   try{await ledger.reviewPosts.retryPending();await ledger.notifications?.retryPending();}catch(e){console.error(`Character-review publishing could not complete. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`);}finally{publishing=false;}
 }
 const publicationTimer=setInterval(()=>{void publishPending();},1800000);
-// Pay quest AP held at the daily cap once a new Chicago day has room.
+// Pay quest AP held at the daily cap once a new UTC day has room.
 const settleTimer=setInterval(()=>{if(ledger&&live.live)ledger.settle(DISCORD_GUILD_ID).catch(()=>console.error('Held AP could not be settled; it stays held.'));},3600000);
 const recent = new Map();
 const tracker = new ProxyTracker();
@@ -144,7 +144,7 @@ client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand() || !commands.some(c => c.name === interaction.commandName)) return;
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const characterCommand=['ledger-character','ledger-review','ledger-approve','ledger-reject'].includes(interaction.commandName);
+    const characterCommand=['ledger-character','ledger-review','ledger-approve','ledger-reject','ledger-slots'].includes(interaction.commandName);
     const inReviews=process.env.CHARACTERS_CHANNEL_ID&&(interaction.channelId===process.env.CHARACTERS_CHANNEL_ID||interaction.channel?.parentId===process.env.CHARACTERS_CHANNEL_ID);
     if (interaction.guildId !== DISCORD_GUILD_ID || (!live.live && interaction.channelId !== TEST_CHANNEL_ID&&!(characterCommand&&inReviews))) return await interaction.editReply(notice('Wrong channel', 'Use this command in bot-testing, or use character commands inside your character review thread.', 'neutral'));
     if (!ledger) return await interaction.editReply(notice('Ledger offline', 'Saved AP testing is turned off right now.', 'neutral'));
@@ -171,7 +171,7 @@ async function gathering(message) {
   try {
     const approved = (await pool.query("SELECT 1 FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND status='approved' LIMIT 1", [DISCORD_GUILD_ID, attempt.playerId])).rows.length;
     if (!approved) return;
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(attempt.time));
+    const day = serverDay(new Date(attempt.time));
     const r = await ledger.awardGameplay({ guildId: DISCORD_GUILD_ID, playerId: attempt.playerId, source: 'gathering', ref: `gathering:${attempt.playerId}:${day}`, detail: kind, time: attempt.time });
     if (!r.duplicate) await report(payload(card({ title: kind === 'hunting' ? '🏹 Hunt completed' : '⛏️ Mining attempt', description: `<@${attempt.playerId}> • [Avrae result](${link(message.channelId, message.id)})`, tone: r.awarded ? 'success' : 'neutral', fields: [{ name: 'AP', value: r.awarded ? '+1 (daily gathering AP)' : 'Daily 4 AP cap reached; recorded without AP', inline: true }, { name: 'Today', value: `${r.dailyAP} / 4 AP`, inline: true }] })));
   } catch { console.error('Gathering AP could not be confirmed.'); }

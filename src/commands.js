@@ -22,7 +22,7 @@ export const commands = [
     stringOption('reason','Reason for the correction; no sensitive scene text',true,300),
     { type: 4, name: 'change', description: 'AP to add or remove, -4 through +4 (use this OR words)', required: false, min_value: -4, max_value: 4 },
     { type: 4, name: 'words', description: 'Words to credit toward AP, e.g. a held post (use this OR change; counts today)', required: false, min_value: 1, max_value: 3000 },
-    stringOption('day','AP changes only: YYYY-MM-DD; defaults to today in America/Chicago',false,10)
+    stringOption('day','AP changes only: YYYY-MM-DD; defaults to today (UTC)',false,10)
   ] },
   { name: 'ledger-audit', description: 'Staff: review recent AP adjustments', default_member_permissions: '0', options: [
     { type: 6, name: 'player', description: 'Player to review', required: true }
@@ -79,7 +79,7 @@ export async function handleCommand(interaction, ledger, guildId) {
   const s = await ledger.status(guildId,playerId);
   return message(card({title:'📒 Your AP',description:testNote('*TEST ledger: this isn\u2019t real progression yet.*')||'Your progress toward new character slots.',tone:'info',fields:[
     {name:'Today',value:`**${s.today}** / 4 AP`,inline:true},{name:'Total',value:`**${s.total}** AP`,inline:true},{name:'Active days',value:`**${s.active_days}**`,inline:true},
-    {name:'Words toward next AP',value:`${s.remainder} / 300`,inline:true},{name:'Daily reset',value:'Midnight, Chicago time',inline:true},
+    {name:'Words toward next AP',value:`${s.remainder} / 300`,inline:true},{name:'Daily reset',value:'Midnight UTC',inline:true},
     ...(s.held?[{name:'⏳ Held for tomorrow',value:`**${s.held}** quest AP earned at the daily cap. It\u2019s added on your next day with room.`}]:[])]}));
 }
 

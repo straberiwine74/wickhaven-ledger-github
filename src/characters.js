@@ -19,9 +19,10 @@ export function characterInput(input, guildId) {
   if (!['equipment','gold'].includes(input.resources)) throw new UserError('Choose equipment for both packages, or gold for both packages.');
   return { name, nameKey:name.toLowerCase(), sheetId:match[1], sheet:sheet.href, stats:messageLink(input.stats,guildId), sample:'', set:input.set, resources:input.resources };
 }
-export function slotState(firstApproval, earnedSlots, totalAP, activeDays, now = new Date()) {
+export function slotState(firstApproval, earnedSlots, totalAP, activeDays, now = new Date(), bonusSlots = 0) {
   const elapsedDays = firstApproval ? Math.max(0,Math.floor((new Date(now) - new Date(firstApproval)) / 86400000)) : 0;
-  const unlocked = Math.max(earnedSlots, firstApproval ? characterSlots({elapsedDays,totalAP,activeDays}) : 2);
-  const next = unlocked === 2 ? { days:30,ap:60,active:20 } : unlocked === 3 ? { days:60,ap:120,active:40 } : null;
-  return { unlocked, elapsedDays, totalAP, activeDays, firstApproval, next };
+  const earned = Math.max(earnedSlots, firstApproval ? characterSlots({elapsedDays,totalAP,activeDays}) : 2);
+  const bonus = bonusSlots ?? 0;
+  const next = earned === 2 ? { days:30,ap:60,active:20 } : earned === 3 ? { days:60,ap:120,active:40 } : null;
+  return { unlocked: earned + bonus, earned, bonus, elapsedDays, totalAP, activeDays, firstApproval, next };
 }

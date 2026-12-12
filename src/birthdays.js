@@ -4,7 +4,7 @@
 // Feb 29 birthdays are celebrated on Feb 28 in non-leap years.
 // Settings: BIRTHDAY_CHANNEL_ID (defaults to #announcements), BIRTHDAY_ROLE_ID (optional).
 import { MessageFlags } from 'discord.js';
-import { serverDay } from './activity.js';
+import { centralDay } from './activity.js';
 import { card, message, notice } from './ui.js';
 
 export const BIRTHDAY_CHANNEL_ID = process.env.BIRTHDAY_CHANNEL_ID || '1553528903182585896';
@@ -74,7 +74,7 @@ export class Birthdays {
 
   // Runs every few minutes. Each birthday is celebrated once per day, even across restarts.
   async run(now = new Date()) {
-    const today = serverDay(now);
+    const today = centralDay(now);
     const guild = await this.client.guilds.fetch(this.guildId);
     // Take yesterday's (or older) birthday roles back off.
     if (this.roleId) {

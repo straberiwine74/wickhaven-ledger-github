@@ -7,7 +7,12 @@ export function countWords(text) {
   return (prose.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) ?? []).length;
 }
 
+// AP days reset at midnight UTC, matching the server's Avrae daily resets.
 export function serverDay(date) {
+  return new Date(date).toISOString().slice(0, 10);
+}
+// Birthdays stay on Chicago time so shout-outs post just after local midnight.
+export function centralDay(date) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 

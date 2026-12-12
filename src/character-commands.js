@@ -32,6 +32,10 @@ export const characterCommands=[
   {name:'ledger-review',description:'Staff: inspect a character submission',default_member_permissions:'0',options:[target,str('name','Submitted character name')]},
   {name:'ledger-approve',description:'Staff: approve a reviewed submission',default_member_permissions:'0',options:[target,str('name','Submitted character name'),
     {type:5,name:'verified',description:'Confirm you manually checked the sheet, rolls and creation rules',required:true},str('note','Review note; do not include sensitive RP text',300)]},
+  {name:'ledger-slots',description:'Staff: grant or remove bonus character slots',default_member_permissions:'0',options:[
+    {type:6,name:'player',description:'Player whose slots change',required:true},
+    {type:4,name:'change',description:'Slots to add or remove, -2 through +2',required:true,min_value:-2,max_value:2},
+    str('reason','Why; shown in #ap-log',300)]},
   {name:'ledger-reject',description:'Staff: return a pending submission for corrections',default_member_permissions:'0',options:[target,str('name','Submitted character name'),str('reason','What needs correcting; do not include sensitive RP text',300)]}
 ];
 export function retireNotice(r,playerId){
@@ -49,8 +53,9 @@ function formatSlots(s){
     {name:'Elapsed days',value:`${s.elapsedDays}`,inline:true},
     {name:'AP',value:`${s.totalAP}`,inline:true},
     {name:'Active days',value:`${s.activeDays}`,inline:true}];
+  if(s.bonus)fields.push({name:'🎁 Staff-granted slots',value:`+${s.bonus} on top of the ${s.earned} earned through play`,inline:true});
   if(s.next) fields.push({name:'🔓 Next slot needs all three',value:`${s.next.days} elapsed days • ${s.next.ap} total AP • ${s.next.active} active days\n**Still to go:** ${Math.max(0,s.next.days-s.elapsedDays)} days, ${Math.max(0,s.next.ap-s.totalAP)} AP, ${Math.max(0,s.next.active-s.activeDays)} active days`});
-  else fields.push({name:'🔓 All four slots unlocked',value:'Nothing left to unlock.'});
+  else fields.push({name:'🔓 All four earned slots unlocked',value:'Nothing left to unlock.'});
   return message(card({title:'🧙 Your character slots',description:'Earned slots stay unlocked.'+(testNote('\n*TEST records only.*')),tone:'info',fields}));
 }
 export async function handleCharacterCommand(interaction,ledger,guildId){
@@ -103,6 +108,15 @@ export async function handleCharacterCommand(interaction,ledger,guildId){
   if(!staffAllowed(member,(process.env.MODERATOR_ROLE_IDS??'').split(',').map(s=>s.trim()).filter(Boolean)))throw new UserError('Only administrators or configured moderator roles can review characters.');
   const player=interaction.options.getUser('player',true);
   if(player.bot)throw new UserError('Choose a player, not a bot.');
+  if(interaction.commandName==='ledger-slots'){
+    const change=interaction.options.getInteger('change',true),reason=interaction.options.getString('reason',true);
+    const r=await store.grantSlots({guildId,playerId:player.id,moderatorId:playerId,requestId:interaction.id,change,reason});
+    const verb=change>0?`Granted +${change}`:`Removed ${-change}`;
+    const fields=[{name:'Slots in use',value:`**${r.approved}** / ${r.unlocked}`,inline:true},{name:'Earned',value:`${r.earned}`,inline:true},{name:'Staff-granted',value:`${r.bonus}`,inline:true},{name:'Reason',value:clean(reason)}];
+    let log='';
+    if(!r.duplicate&&ledger.staffNotice)try{await ledger.staffNotice(message(card({title:`🎁 Character slots: ${verb}`,description:`<@${player.id}> • by <@${playerId}>`,tone:'info',fields})));log='Logged in the staff channel.';}catch{log='Saved, but the staff log couldn\u2019t be posted.';}
+    return message(card({title:r.duplicate?'Slot change already recorded':`🎁 ${verb} slot${Math.abs(change)===1?'':'s'}`,description:`<@${player.id}>${log?'\n'+log:''}`,tone:r.duplicate?'neutral':'success',fields}));
+  }
   const name=interaction.options.getString('name',true);
   if(interaction.commandName==='ledger-review'){
     const c=await store.review(guildId,player.id,name);

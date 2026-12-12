@@ -131,3 +131,34 @@ test('submit no longer offers starting gold, and the review checklist follows Th
   const text=JSON.stringify(reviewPayload({guild_id:guild,player_id:'p',name_key:'lyra',name:'Lyra',status:'pending',revision:1,sheet_url:'https://www.dndbeyond.com/characters/1',stats_url:link,stat_set:1,resources:'equipment'},'1553523287412449310'));
   for(const s of ['legacy only where no 2024 option exists','starting equipment, not gold','one Uncommon magic item','Starting equipment'])assert.ok(text.includes(s),s);
 });
+
+test('staff can grant and remove bonus slots on top of earned slots',async()=>{
+  const db=new PGlite();
+  const pool={query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};
+  const ledger=new TestLedger(pool);
+  let request=0;
+  const decide=name=>ledger.characters.decide({guildId:guild,playerId:'p',name,moderatorId:'mod',requestId:String(++request),decision:'approved',note:'Reviewed creation requirements',now:new Date('2026-01-01T12:00:00Z')});
+  const grant=(change,requestId=String(++request))=>ledger.characters.grantSlots({guildId:guild,playerId:'p',moderatorId:'admin',requestId,change,reason:'Admin extra slot'});
+  try{
+    await ledger.init();
+    for(const [n,id] of [['A',1],['B',2],['C',3]])await ledger.characters.submit(guild,'p',input(n,id));
+    await decide('A');await decide('B');
+    await assert.rejects(decide('C'),/No available/);
+    const g=await grant(1,'g1');
+    assert.equal(g.unlocked,3);assert.equal(g.earned,2);assert.equal(g.bonus,1);
+    assert.equal((await grant(1,'g1')).duplicate,true);
+    assert.equal((await ledger.characters.slots(guild,'p')).unlocked,3);
+    await decide('C');
+    await assert.rejects(grant(-1),/Retire one first/);
+    await assert.rejects(grant(-2),/only has 1 bonus/);
+    await assert.rejects(grant(0),/excluding zero/);
+    await grant(2);await assert.rejects(grant(2),/top out at 4/);
+    const s=await ledger.characters.slots(guild,'p');
+    assert.equal(s.unlocked,5);assert.equal(s.earned,2);
+    assert.equal((await db.query('SELECT count(*)::integer AS n FROM ledger_test_slot_grants')).rows[0].n,2);
+  }finally{await db.close();}
+});
+test('players cannot grant themselves slots',async()=>{
+  const interaction={commandName:'ledger-slots',user:{id:'p'},guild:{members:{fetch:async()=>({permissions:{has:()=>false},roles:{cache:new Map()}})}}};
+  await assert.rejects(handleCharacterCommand(interaction,{characters:{}},guild),/Only administrators/);
+});

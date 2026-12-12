@@ -1,6 +1,7 @@
 import { UserError } from './admin.js';
 import { characterInput, slotState } from './characters.js';
 
+export const MAX_BONUS_SLOTS=4;
 export const characterSchema = [
   `CREATE TABLE IF NOT EXISTS ledger_test_character_accounts (
     guild_id text NOT NULL,player_id text NOT NULL,first_approved_at timestamptz,
@@ -41,7 +42,13 @@ export const characterSchema = [
   `ALTER TABLE ledger_test_characters ADD CONSTRAINT ledger_test_characters_status_check CHECK (status IN ('pending','approved','rejected','retired'))`,
   `ALTER TABLE ledger_test_characters ADD COLUMN IF NOT EXISTS retired_at timestamptz`,
   `ALTER TABLE ledger_test_characters ADD COLUMN IF NOT EXISTS fate text`,
-  `ALTER TABLE ledger_test_characters ADD COLUMN IF NOT EXISTS retire_reason text`
+  `ALTER TABLE ledger_test_characters ADD COLUMN IF NOT EXISTS retire_reason text`,
+  // Staff-granted slots sit on top of earned slots and never change the unlock clock.
+  `ALTER TABLE ledger_test_character_accounts ADD COLUMN IF NOT EXISTS bonus_slots integer NOT NULL DEFAULT 0 CHECK (bonus_slots BETWEEN 0 AND ${MAX_BONUS_SLOTS})`,
+  `CREATE TABLE IF NOT EXISTS ledger_test_slot_grants (
+    guild_id text NOT NULL,request_id text NOT NULL,player_id text NOT NULL,moderator_id text NOT NULL,
+    change integer NOT NULL,bonus_after integer NOT NULL,reason text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY (guild_id,request_id))`
 ];
 export const RETIRE_MIN_DAYS=14;
 
@@ -51,8 +58,8 @@ async function accountLock(db,guildId,playerId) {
 }
 async function progress(db,guildId,playerId,account,now) {
   const counts = (await db.query('SELECT COALESCE(sum(ap),0)::integer AS total, count(*) FILTER (WHERE ap>0)::integer AS active FROM ledger_test_days WHERE guild_id=$1 AND player_id=$2',[guildId,playerId])).rows[0];
-  const state = slotState(account.first_approved_at,account.earned_slots,counts.total,counts.active,now);
-  if (state.unlocked > account.earned_slots) await db.query('UPDATE ledger_test_character_accounts SET earned_slots=$3 WHERE guild_id=$1 AND player_id=$2',[guildId,playerId,state.unlocked]);
+  const state = slotState(account.first_approved_at,account.earned_slots,counts.total,counts.active,now,account.bonus_slots);
+  if (state.earned > account.earned_slots) await db.query('UPDATE ledger_test_character_accounts SET earned_slots=$3 WHERE guild_id=$1 AND player_id=$2',[guildId,playerId,state.earned]);
   return state;
 }
 
@@ -129,6 +136,29 @@ export class CharacterStore {
       const state=await progress(db,guildId,playerId,account,now);
       const approved=(await db.query("SELECT count(*)::integer AS count FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND status='approved'",[guildId,playerId])).rows[0].count;
       await db.query('COMMIT'); return {...state,approved};
+    }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+  }
+  // Staff grant (or take back) bonus character slots. Recorded with who, why and when.
+  async grantSlots({guildId,playerId,moderatorId,requestId,change,reason,now=new Date()}) {
+    if(!Number.isInteger(change)||change===0||Math.abs(change)>2) throw new UserError('Change slots by -2 to +2, excluding zero.');
+    reason=String(reason??'').trim();
+    if(reason.length<5||reason.length>300) throw new UserError('Provide a reason of 5–300 characters.');
+    const db=await this.pool.connect();
+    try{
+      await db.query('BEGIN');
+      const account=await accountLock(db,guildId,playerId);
+      const prior=(await db.query('SELECT bonus_after FROM ledger_test_slot_grants WHERE guild_id=$1 AND request_id=$2',[guildId,requestId])).rows[0];
+      if(prior){await db.query('ROLLBACK');return {duplicate:true,...await this.slots(guildId,playerId,now)};}
+      const bonus=account.bonus_slots+change;
+      if(bonus<0) throw new UserError(`That player only has ${account.bonus_slots} bonus slot${account.bonus_slots===1?'':'s'} to remove.`);
+      if(bonus>MAX_BONUS_SLOTS) throw new UserError(`Bonus slots top out at ${MAX_BONUS_SLOTS}. They have ${account.bonus_slots} now.`);
+      const state=await progress(db,guildId,playerId,account,now);
+      const used=(await db.query("SELECT count(*)::integer AS count FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND status='approved'",[guildId,playerId])).rows[0].count;
+      if(change<0&&used>state.earned+bonus) throw new UserError(`They have ${used} approved characters, so they'd be over the limit. Retire one first.`);
+      await db.query('UPDATE ledger_test_character_accounts SET bonus_slots=$3 WHERE guild_id=$1 AND player_id=$2',[guildId,playerId,bonus]);
+      await db.query('INSERT INTO ledger_test_slot_grants (guild_id,request_id,player_id,moderator_id,change,bonus_after,reason) VALUES ($1,$2,$3,$4,$5,$6,$7)',[guildId,requestId,playerId,moderatorId,change,bonus,reason]);
+      await db.query('COMMIT');
+      return {duplicate:false,...state,bonus,unlocked:state.earned+bonus,approved:used};
     }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
   }
   async decide({guildId,playerId,name,moderatorId,requestId,decision,note,now=new Date(),expectedRevision}) {
