@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 const digest = text => createHash('sha256').update(text.trim()).digest('hex');
-
+// Tupperbox shows replies as a quote block above the post; the original has none.
+const stripReplyQuote = text => text.replace(/^(?:[ \t]*>[^\n]*(?:\n|$))+/, '');
 // Correlation evidence, not a Tupperbox-signed ownership attestation.
 // Store hashes and IDs only, never roleplay text.
 export class ProxyTracker {
@@ -31,14 +32,14 @@ export class ProxyTracker {
     }
   }
   proxy({ id, channelId, content, time, trusted }) {
-    if (!this.proxies.has(id)) this.proxies.set(id, { id, channelId, hash: digest(content), time, trusted, resolved: false });
+    if (!this.proxies.has(id)) this.proxies.set(id, { id, channelId, hashes: [digest(content), digest(stripReplyQuote(content))], time, trusted, resolved: false });
   }
   resolve(id) {
     const p = this.proxies.get(id);
     if (!p || p.resolved) return { status: 'duplicate' };
     p.resolved = true;
     if (!p.trusted) return { status: 'untrusted-webhook' };
-    const candidates = [...this.originals.values()].filter(o => o.channelId === p.channelId && o.time <= p.time && p.time - o.time <= this.windowMs && o.hashes.has(p.hash));
+    const candidates = [...this.originals.values()].filter(o => o.channelId === p.channelId && o.time <= p.time && p.time - o.time <= this.windowMs && p.hashes.some(h => o.hashes.has(h)));
     if (candidates.length !== 1) return { status: candidates.length ? 'ambiguous' : 'original-missing' };
     const o = candidates[0];
     if (!o.deleted) return { status: 'deletion-missing' };
