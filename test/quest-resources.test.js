@@ -156,7 +156,7 @@ test('every expedition scene uses the shared Ledger card style',()=>{
   const base={id:'12345678-aaaa',revision:2,snapshot,state:{hp:20,tempHp:3,items:snapshot.loadout.items,coins:snapshot.coins,roll:{skill:'investigation',dice:[14],modifier:2,total:16,success:true},text:'investigation: 14 + 2 = 16.\nYou read the marks.'}};
   for(const scene of ['shore','landing','town','complete','cancelled']) {
     const e=questView({...base,state:{...base.state,scene}}).embeds[0];
-    assert.match(e.title,/^Drowned Watch — /);assert.match(e.footer.text,/^The Wickhaven Ledger • TEST • Drowned Watch • Run 12345678/);assert.equal(typeof e.color,'number');
+    assert.match(e.title,/^Drowned Watch — /);assert.match(e.footer.text,/^The Wickhaven Ledger • Drowned Watch • Run 12345678/);assert.equal(typeof e.color,'number');
     assert.doesNotMatch(e.description,/investigation: 14/);
   }
   const landing=questView({...base,state:{...base.state,scene:'landing'}}).embeds[0];

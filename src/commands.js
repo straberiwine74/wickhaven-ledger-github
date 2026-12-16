@@ -2,7 +2,7 @@ import { questsCommand, questCatalogue } from './quest-catalogue.js';
 import { UserError, staffAllowed } from './admin.js';
 import { serverDay } from './activity.js';
 import { characterCommands, handleCharacterCommand } from './character-commands.js';
-import { card, message, clean, testNote } from './ui.js';
+import { card, message, clean } from './ui.js';
 import { journalCommand, handleJournal } from './journal.js';
 import { staffRoles } from './guild-settings.js';
 
@@ -77,7 +77,7 @@ export async function handleCommand(interaction, ledger, guildId) {
   }
   if (ledger.settle) await ledger.settle(guildId,playerId);
   const s = await ledger.status(guildId,playerId);
-  return message(card({title:'📒 Your AP',description:testNote('*TEST ledger: this isn\u2019t real progression yet.*')||'Your progress toward new character slots.',tone:'info',fields:[
+  return message(card({title:'📒 Your AP',description:'Your progress toward new character slots.',tone:'info',fields:[
     {name:'Today',value:`**${s.today}** / 4 AP`,inline:true},{name:'Total',value:`**${s.total}** AP`,inline:true},{name:'Active days',value:`**${s.active_days}**`,inline:true},
     {name:'Words toward next AP',value:`${s.remainder} / 300`,inline:true},{name:'Daily reset',value:'Midnight UTC',inline:true},
     ...(s.held?[{name:'⏳ Held for tomorrow',value:`**${s.held}** quest AP earned at the daily cap. It\u2019s added on your next day with room.`}]:[])]}));

@@ -30,6 +30,6 @@ test('pagination preserves all quests within Discord limits',()=>{
   assert.match(questCatalogue(interaction(100),registry,env).embeds[0].footer.text,/Page 7 of 7/);
 });
 test('empty and disabled catalogues explain availability',()=>{
-  const text=JSON.stringify(questCatalogue(interaction(),{},{}));
+  const text=JSON.stringify(questCatalogue(interaction(),{},{},false));
   assert.match(text,/No quests/);assert.match(text,/turned off/);
 });

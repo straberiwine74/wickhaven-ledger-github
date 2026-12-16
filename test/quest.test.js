@@ -9,7 +9,7 @@ import { quests } from '../src/quests/index.js';
 quests['drowned-watch']=Object.freeze({...quests['drowned-watch'],status:'test'});
 
 test('departure diagnostics explain known errors and hide unexpected private details',()=>{
-  const f=departureFailure('Ledger approval and expedition save',new Error('This imported sheet needs Ledger TEST approval first.'));assert.match(f.embeds[0].description,/TEST approval first/);assert.equal(f.embeds[0].title,'⛔ Departure stopped');
+  const f=departureFailure('Ledger approval and expedition save',new Error('This imported sheet needs staff approval first.'));assert.match(f.embeds[0].description,/staff approval first/);assert.equal(f.embeds[0].title,'⛔ Departure stopped');
   assert.doesNotMatch(JSON.stringify(departureFailure('signature',new Error('postgres://secret-token@example'))),/secret-token/);
   assert.match(JSON.stringify(departureFailure('export format',new Error('parse failure'))),/Export format/);
 });
@@ -78,7 +78,7 @@ test('database commits choices, resumes after restart, protects ownership and li
 });
 test('review and play controls fit Discord and bind to run revision',()=>{
   const run={id:'test',revision:0,snapshot:snapshot(),state:{scene:'review',text:'Review'}};
-  const view=questView(run);assert.ok(!view.content&&view.embeds[0].footer.text.startsWith('The Wickhaven Ledger • TEST'));assert.equal(view.components[0].components[0].data.custom_id,'quest:test:0:confirm');
+  const view=questView(run);assert.ok(!view.content&&view.embeds[0].footer.text.startsWith('The Wickhaven Ledger • ')&&!view.embeds[0].footer.text.includes('TEST'));assert.equal(view.components[0].components[0].data.custom_id,'quest:test:0:confirm');
   run.snapshot.loadout.items=Array.from({length:20},(_,i)=>({name:'Equipment '+i+'x'.repeat(40),qty:1}));
   const e=questView(run).embeds[0];assert.ok(e.description.length<4096&&e.fields.every(f=>f.value.length<=1024));assert.match(e.fields.find(f=>f.name==='🎒 Declared inventory').value,/more in the attached receipt/);
 });

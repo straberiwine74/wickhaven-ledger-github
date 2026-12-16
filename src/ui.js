@@ -4,7 +4,7 @@
 //   • description: one or two sentences of story or status, key words in bold
 //   • fields: short labelled facts; inline for numbers, full width for lists
 //   • tone: sets the side-stripe color (see palette)
-//   • footer: always starts with "The Wickhaven Ledger", then the mode
+//   • footer: always starts with "The Wickhaven Ledger"
 export const palette={
   info:0x2E8B9A,      // teal: default, reviews, menus
   success:0x3C9C63,   // green: completed, approved, verified
@@ -16,9 +16,6 @@ export const palette={
   landing:0x4F5D75,
   town:0xC9A15B
 };
-// LEDGER_LIVE=true turns off every TEST label. Read at call time so tests can flip it.
-export const isLive=()=>process.env.LEDGER_LIVE==='true';
-export const testNote=text=>isLive()?'':text;
 export const clean=t=>String(t??'').replace(/[\*_~<>@`|]/g,'');
 export const signed=n=>(n>=0?'+':'−')+Math.abs(n);
 const cut=(t,n)=>{t=String(t??'');return t.length<=n?t:t.slice(0,n-1)+'…';};
@@ -27,7 +24,7 @@ export function fitLines(lines,max=1024,more='…more not shown') {
   for(const line of lines){if((out+line+'\n'+more).length>max)return out+more;out+=line+'\n';}
   return out.trim()||'—';
 }
-export function card({title,url,description,fields=[],tone='info',color,footer,mode=isLive()?null:'TEST'}) {
+export function card({title,url,description,fields=[],tone='info',color,footer,mode=null}) {
   const embed={color:color??palette[tone]??palette.info};
   if(title) embed.title=cut(title,256);
   if(url) embed.url=url;

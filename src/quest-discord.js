@@ -6,7 +6,7 @@ import { SKILLS, checksUsed } from './quest-schema.js';
 import { resourceReceipt, hasResourceChanges, resourceDelta, settleCommand } from './quest-resources.js';
 import { runClickDiagnostic } from './quest-race.js';
 import { canReview } from './review-interactions.js';
-import { card, message, notice, clean, signed, fitLines, testNote } from './ui.js';
+import { card, message, notice, clean, signed, fitLines } from './ui.js';
 
 const coinKeys=['pp','gp','ep','sp','cp'];
 const questName=run=>{try{return questOf(run).name;}catch{return 'Expedition';}};
@@ -59,7 +59,7 @@ export function suppliesView(run) {
   return message(embed,{files:[{attachment:Buffer.from(JSON.stringify(r,null,2)),name:`expedition-${run.id}.json`}]});
 }
 
-const safeMessages=new Set(['Departure data was truncated or malformed.','Unsupported snapshot or quest.','Use an imported D&D Beyond character.','Invalid HP.','Declare and review actual passive Perception.','A declared loadout is required (maximum 20 entries).','Invalid loadout item.','Combine duplicate inventory entries.','Invalid coins.','Missing Avrae signature.','Snapshot too large. Reduce manifest entries.','Only configured Avrae exports are accepted.','Wrong export channel/server.','Export expired. Run departure again.','Avrae signature verification unavailable.','Use the installed server departure alias; personal aliases are not accepted.','Signed departure expired.','This imported sheet needs Ledger TEST approval first.',
+const safeMessages=new Set(['Departure data was truncated or malformed.','Unsupported snapshot or quest.','Use an imported D&D Beyond character.','Invalid HP.','Declare and review actual passive Perception.','A declared loadout is required (maximum 20 entries).','Invalid loadout item.','Combine duplicate inventory entries.','Invalid coins.','Missing Avrae signature.','Snapshot too large. Reduce manifest entries.','Only configured Avrae exports are accepted.','Wrong export channel/server.','Export expired. Run departure again.','Avrae signature verification unavailable.','Use the installed server departure alias; personal aliases are not accepted.','Signed departure expired.','This imported sheet needs staff approval first.',
   'Avrae did not verify a server-alias invocation.','Avrae signature has the wrong departure marker.','Signed player does not match the export.','Signed channel does not match the export.','Signed invocation does not match the export.','Verification server does not match the export.',
   'Invalid carried bags.','Invalid bag item.','Too many carried item entries.','Invalid expedition coin source.','Invalid reconciliation reference.','Recover HP before starting a new expedition.','Reconcile the previous expedition receipt before a new departure.','No matching completed bag expedition receipt.','Exported bags, HP or currency do not match the ending receipt.']);
 export function departureFailure(stage,error) {

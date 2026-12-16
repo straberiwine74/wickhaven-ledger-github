@@ -37,7 +37,7 @@ test('values are checked and normalized; blanks clear', () => {
 test('required settings depend on the mode, and quest settings only count where quests are on', () => {
   const empty = { settings: {} };
   assert.deepEqual(missingForMode(empty, 'off'), []);
-  assert.deepEqual(missingForMode(empty, 'test').sort(), ['review_channel', 'review_ping_role', 'test_channel']);
+  assert.ok(!SETTING.test_channel, 'test mode and its channel are retired');
   assert.deepEqual(missingForMode(empty, 'live').sort(), ['log_channel', 'review_channel', 'review_ping_role']);
   assert.ok(missingForMode(empty, 'live', { quests: true }).includes('quest_test_channel'));
 });
@@ -61,7 +61,8 @@ test('mode changes refuse until required settings are set', async () => {
   const { store } = await setup();
   await store.ensure(G);
   await assert.rejects(store.setMode(G, 'live', 'u1'), /Can’t switch to live. Set these first: Review ping role, Staff log channel, Character review channel/);
-  await assert.rejects(store.setMode(G, 'party', 'u1'), /Mode must be one of/);
+  await assert.rejects(store.setMode(G, 'party', 'u1'), /Mode must be one of: off, live/);
+  await assert.rejects(store.setMode(G, 'test', 'u1'), /Mode must be one of: off, live/);
   await store.update(G, { log_channel: C, review_channel: C, review_ping_role: B }, 'u1');
   assert.equal((await store.setMode(G, 'live', 'u1')).mode, 'live');
   await assert.rejects(store.setMode(G, 'live', 'u1', { quests: true }), /Quest test channel/);
@@ -82,7 +83,7 @@ test('settingsFromEnv maps the old .env, keeps code defaults, and reports bad va
   assert.equal(settings.lfg_channel, THALERYN_LEGACY.lfg_channel);
   assert.equal(settings.hunting_channel, undefined);
   assert.deepEqual(skipped, [{ key: 'hunting_channel', source: 'HUNTING_CHANNEL_ID' }]);
-  assert.equal(settingsFromEnv({ AP_TEST_MODE: 'true' }).mode, 'test');
+  assert.equal(settingsFromEnv({ AP_TEST_MODE: 'true' }).mode, 'off', 'old AP test mode imports as off');
   assert.equal(settingsFromEnv({}).mode, 'off');
 });
 
@@ -109,4 +110,11 @@ test('staff roles and settings come from the store; a missing store or database 
   assert.deepEqual(await staffRoles({}, G), []);
   assert.deepEqual(await staffRoles(undefined, G), []);
   assert.deepEqual(await serverSettings({ guildConfig: { get: async () => { throw new Error('db down'); } } }, G), {});
+});
+
+test('a server left in the retired test mode is switched off when the bot starts', async () => {
+  const { db, store } = await setup();
+  await db.query(`INSERT INTO ledger_guild_config (guild_id,mode) VALUES ($1,'test')`, [G]);
+  await store.init();
+  assert.equal((await store.get(G)).mode, 'off');
 });

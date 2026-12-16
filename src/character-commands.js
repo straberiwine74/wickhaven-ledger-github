@@ -2,7 +2,7 @@ import { UserError, staffAllowed } from './admin.js';
 import { notifyChanges } from './character-notifications.js';
 import { promoteApplicant } from './roles.js';
 import { sendApprovalWelcome } from './approval-welcome.js';
-import { card, message, clean, testNote } from './ui.js';
+import { card, message, clean } from './ui.js';
 import { serverSettings } from './guild-settings.js';
 const statusName={pending:'Pending review',approved:'Approved',rejected:'Changes requested',retired:'Retired'};
 const statusTone={pending:'pending',approved:'success',rejected:'warning',retired:'neutral'};
@@ -57,7 +57,7 @@ function formatSlots(s){
   if(s.bonus)fields.push({name:'🎁 Staff-granted slots',value:`+${s.bonus} on top of the ${s.earned} earned through play`,inline:true});
   if(s.next) fields.push({name:'🔓 Next slot needs all three',value:`${s.next.days} elapsed days • ${s.next.ap} total AP • ${s.next.active} active days\n**Still to go:** ${Math.max(0,s.next.days-s.elapsedDays)} days, ${Math.max(0,s.next.ap-s.totalAP)} AP, ${Math.max(0,s.next.active-s.activeDays)} active days`});
   else fields.push({name:'🔓 All four earned slots unlocked',value:'Nothing left to unlock.'});
-  return message(card({title:'🧙 Your character slots',description:'Earned slots stay unlocked.'+(testNote('\n*TEST records only.*')),tone:'info',fields}));
+  return message(card({title:'🧙 Your character slots',description:'Earned slots stay unlocked.',tone:'info',fields}));
 }
 export async function handleCharacterCommand(interaction,ledger,guildId){
   const playerId=interaction.user.id;
@@ -102,7 +102,7 @@ export async function handleCharacterCommand(interaction,ledger,guildId){
       return message(card({title:`${r.fate==='deceased'?'🪦':'🌅'} ${label}: ${clean(r.name)}`,description:'Their record is kept, and their character slot is free again.',tone:'neutral',fields:[{name:'Staff',value:staff},{name:'Good to know',value:'Ask staff if you ever want to bring them back.'}]}));
     }
     const rows=await store.list(guildId,playerId);
-    return message(card({title:'🧙 Your characters',description:rows.length?(testNote('*TEST submissions*')||`${rows.length} submitted`):'No submissions yet. Use `/ledger-character submit` to send one in.',tone:'info',
+    return message(card({title:'🧙 Your characters',description:rows.length?`${rows.length} submitted`:'No submissions yet. Use `/ledger-character submit` to send one in.',tone:'info',
       fields:rows.slice(0,25).map(r=>({name:clean(r.name),value:`**${statusName[r.status]}**${r.status==='rejected'&&r.review_note?'\nChanges requested: '+clean(r.review_note):''}`,inline:r.status!=='rejected'}))}));
   }
   const member=await interaction.guild.members.fetch(playerId);

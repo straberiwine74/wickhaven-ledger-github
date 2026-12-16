@@ -6,13 +6,12 @@ export const questsCommand={name:'ledger-quests',description:'Browse quests, dep
 ]};
 
 // Read the registry on every invocation so new quests and status changes appear automatically.
-export function questCatalogue(interaction, registry=quests, env=process.env) {
+export function questCatalogue(interaction, registry=quests, env=process.env, enabled=true) {
   const entries=Object.values(registry).filter(q=>q.status==='live'||q.status==='test')
     .sort((a,b)=>(a.status==='test')-(b.status==='test')||a.name.localeCompare(b.name));
   const pages=Math.max(1,Math.ceil(entries.length/5));
   const page=Math.min(Math.max(1,interaction.options.getInteger('page')??1),pages);
   const channel=id=>/^\d{17,20}$/.test(id??'')?`<#${id}>`:null;
-  const enabled=env.QUEST_TEST_ENABLED==='true'||env.LEDGER_LIVE==='true';
   return message(card({title:'🧭 Wickhaven Quests',description:entries.length
     ?'Choose a quest below and use its departure command with your active Avrae character. Prerequisites and character approval are checked when you depart.'
     :'No quests are listed yet. Check back later.',fields:[

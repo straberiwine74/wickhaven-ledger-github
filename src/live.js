@@ -1,12 +1,13 @@
 // Live AP settings.
-// LEDGER_LIVE=true (in .env) turns on real AP everywhere in-character; TEST labels off.
+// The server's mode (off/live) comes from its settings; in live mode every in-character
+// channel earns AP.
 // Channels come from the server's settings (multi-server Step 2b):
 //   log_channel       staff-only channel for AP award / held-message cards
 //   ap_excluded       channels, forums or categories that never earn AP (OOC, setup, rules, staff)
 //   hunting_channel, mining_channel   gathering channels (1 AP/day total)
-export function liveConfig(env=process.env, settings={}) {
+export function liveConfig(settings={}, mode='live') {
   const one=v=>/^\d{17,20}$/.test(v??'')?v:null;
-  return {live:env.LEDGER_LIVE==='true',excluded:new Set(settings.ap_excluded??[]),log:one(settings.log_channel),hunting:one(settings.hunting_channel),mining:one(settings.mining_channel)};
+  return {live:mode==='live',excluded:new Set(settings.ap_excluded??[]),log:one(settings.log_channel),hunting:one(settings.hunting_channel),mining:one(settings.mining_channel)};
 }
 // A message's channel, its parent (forum or text channel for threads, or the
 // category) and the grandparent (category of a thread's forum).

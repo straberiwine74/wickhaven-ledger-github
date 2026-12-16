@@ -128,7 +128,7 @@ export class QuestStore {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[s.guild,s.character]);
     // The immutable snapshot belongs to an approved sheet, never a displayed name.
     const approved=await db.query(`SELECT 1 FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND sheet_id=$3 AND status='approved'`,[s.guild,s.player,s.character.slice(7)]);
-    requireValue(approved.rows.length,'This imported sheet needs Ledger TEST approval first.');
+    requireValue(approved.rows.length,'This imported sheet needs staff approval first.');
     const existing=(await db.query(`SELECT * FROM ledger_quest_test_runs WHERE guild_id=$1 AND player_id=$2 AND character_id=$3 AND NOT finished`,[s.guild,s.player,s.character])).rows[0];
     if(existing) {
       // One open expedition per character: resume it, whatever quest code was typed.

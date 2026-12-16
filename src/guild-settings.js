@@ -7,7 +7,9 @@
 // Bot-wide values stay in .env: DISCORD_TOKEN, DATABASE_URL, AVRAE_BOT_ID,
 // TUPPERBOX_BOT_ID, PORT, and QUEST_GUILD_IDS (owner-only quest allowlist, Step 6).
 
-export const MODES = ['off', 'test', 'live'];
+// off: the Ledger ignores the server. live: AP, characters and staff tools are on.
+// (AP test mode was retired in multi-server Step 3.)
+export const MODES = ['off', 'live'];
 
 // Discord channel type numbers: 0 text, 4 category, 5 announcement, 15 forum.
 const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15];
@@ -20,16 +22,14 @@ export const SETTINGS = [
   // Core
   { key: 'staff_roles', label: 'Staff roles', group: 'Core', type: 'roles', env: 'MODERATOR_ROLE_IDS',
     help: 'Roles that can use staff commands (adjust AP, review characters). Administrators are always staff.' },
-  { key: 'review_ping_role', label: 'Review ping role', group: 'Core', type: 'role', required: ['test', 'live'],
+  { key: 'review_ping_role', label: 'Review ping role', group: 'Core', type: 'role', required: ['live'],
     help: 'Role pinged when a character or respec is ready for review.' },
   { key: 'log_channel', label: 'Staff log channel', group: 'Core', type: 'channel', channelTypes: TEXT, required: ['live'], env: 'AP_LOG_CHANNEL_ID',
     help: 'Private staff channel for AP awards, held messages and Ledger notices.' },
-  { key: 'test_channel', label: 'Test channel', group: 'Core', type: 'channel', channelTypes: TEXT, required: ['test'], env: 'TEST_CHANNEL_ID',
-    help: 'In test mode, the only channel that earns TEST AP and accepts Ledger commands. Also the staff log in test mode.' },
   { key: 'display_name', label: 'Display name', group: 'Core', type: 'text', max: 60, env: 'LEDGER_DISPLAY_NAME',
     help: 'Name used in welcome and birthday messages. Leave blank to use the Discord server name.' },
   // Characters
-  { key: 'review_channel', label: 'Character review channel', group: 'Characters', type: 'channel', channelTypes: [0], required: ['test', 'live'], env: 'CHARACTERS_CHANNEL_ID',
+  { key: 'review_channel', label: 'Character review channel', group: 'Characters', type: 'channel', channelTypes: [0], required: ['live'], env: 'CHARACTERS_CHANNEL_ID',
     help: 'Text channel where the Ledger opens private character review and respec threads.' },
   { key: 'applicant_role', label: 'Applicant role', group: 'Characters', type: 'role', env: 'APPLICANT_ROLE_ID',
     help: 'Removed when a player’s character is approved. Leave blank to skip.' },
@@ -60,7 +60,7 @@ export const SETTINGS = [
   { key: 'quest_feedback_log', label: 'Quest feedback audit channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'QUEST_FEEDBACK_LOG_CHANNEL_ID',
     help: 'Optional. Private staff channel that records who wrote each review.' },
   // Quests (quest-enabled servers only)
-  { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['test', 'live'], env: 'QUEST_TEST_CHANNEL_ID',
+  { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['live'], env: 'QUEST_TEST_CHANNEL_ID',
     help: 'Staff channel where test quests can be run.' },
   { key: 'quest_channel', label: 'Quest channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, env: 'QUEST_CHANNEL_ID',
     help: 'Player channel where live quests are run with !depart.' }
@@ -91,7 +91,9 @@ export const guildConfigSchema = [
   `CREATE TABLE IF NOT EXISTS ledger_guild_config_audit (
     guild_id text NOT NULL, changed_by text NOT NULL, setting text NOT NULL,
     old_value jsonb, new_value jsonb, created_at timestamptz NOT NULL DEFAULT now())`,
-  `CREATE INDEX IF NOT EXISTS ledger_guild_config_audit_guild ON ledger_guild_config_audit (guild_id, created_at)`
+  `CREATE INDEX IF NOT EXISTS ledger_guild_config_audit_guild ON ledger_guild_config_audit (guild_id, created_at)`,
+  // Step 3 retired test mode; any server still marked test is switched off.
+  `UPDATE ledger_guild_config SET mode='off', updated_at=now(), updated_by='step3-retire-test' WHERE mode='test'`
 ];
 
 export class SettingError extends Error {}
@@ -218,7 +220,7 @@ export function settingsFromEnv(env = process.env, legacy = THALERYN_LEGACY) {
   // The first moderator role is the one pinged for reviews today.
   const firstMod = idList(env.MODERATOR_ROLE_IDS)[0];
   if (firstMod) take('review_ping_role', firstMod, 'MODERATOR_ROLE_IDS (first)');
-  const mode = env.LEDGER_LIVE === 'true' ? 'live' : env.AP_TEST_MODE === 'true' ? 'test' : 'off';
+  const mode = env.LEDGER_LIVE === 'true' ? 'live' : 'off';
   return { settings, mode, skipped };
 }
 
