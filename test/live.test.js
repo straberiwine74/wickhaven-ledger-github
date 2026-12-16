@@ -6,15 +6,15 @@ import { QuestStore } from '../src/quest.js';
 import { registerQuest } from '../src/quests/index.js';
 import { BAG_COLLECTION } from '../src/quest-resources.js';
 import { SKILLS, ABILITIES, apMilestones, validateQuest } from '../src/quest-schema.js';
-import { liveConfig, earnsWritingAP, gatheringCommand, avraeError, DEFAULT_EXCLUDED } from '../src/live.js';
+import { liveConfig, earnsWritingAP, gatheringCommand, gatheringKind, avraeError } from '../src/live.js';
 import { card } from '../src/ui.js';
 
 const G='1566203164464513104';
 const msg=(channelId,parentId,grand)=>({guildId:G,channelId,channel:{parentId,parent:grand?{parentId:grand}:null}});
 test('live AP counts every in-character channel and forum thread, never OOC, setup or staff spaces',()=>{
-  // Excluded spaces come from AP_EXCLUDED_IDS (set in Vercel); these sample IDs stand in for
+  // Excluded spaces come from the server's No-AP channels setting; these sample IDs stand in for
   // a START HERE category, a staff category, an OOC channel and a help forum.
-  const cfg=liveConfig({LEDGER_LIVE:'true',AP_EXCLUDED_IDS:'1566204441198203080,1566206327448010752,1566205089633534093,1566463751274758184'});assert.equal(cfg.live,true);
+  const cfg=liveConfig({LEDGER_LIVE:'true'},{ap_excluded:['1566204441198203080','1566206327448010752','1566205089633534093','1566463751274758184']});assert.equal(cfg.live,true);
   assert.equal(earnsWritingAP(msg('1566205495742570686','1566205219333869679'),cfg,G),true); // lantern-and-line
   assert.equal(earnsWritingAP(msg('9999999999999999999','1566205535521480784','1566205219333869679'),cfg,G),true); // around-wickhaven thread
   assert.equal(earnsWritingAP(msg('8888888888888888888','1566217673057108048','1566217443041353890'),cfg,G),true); // behind-closed-doors thread
@@ -23,8 +23,17 @@ test('live AP counts every in-character channel and forum thread, never OOC, set
   assert.equal(earnsWritingAP(msg('7777777777777777777','1566463751274758184','1566205061304942714'),cfg,G),false); // help forum thread
   assert.equal(earnsWritingAP(msg('1566206402245042188','1566206327448010752'),cfg,G),false); // staff
   assert.equal(earnsWritingAP({...msg('1566205495742570686'),guildId:'other'},cfg,G),false);
-  assert.deepEqual([...liveConfig({AP_EXCLUDED_IDS:'1566205495742570686'}).excluded],['1566205495742570686']);
-  assert.equal(liveConfig({}).excluded.size,DEFAULT_EXCLUDED.length);
+  assert.deepEqual([...liveConfig({},{ap_excluded:['1566205495742570686']}).excluded],['1566205495742570686']);
+  assert.equal(liveConfig({}).excluded.size,0);
+});
+test('log, hunting and mining channels come from the server settings, not .env',()=>{
+  const H='1553546407418531841',M='1554463276786647080',L='1568748181104107580';
+  const fromEnvOnly=liveConfig({LEDGER_LIVE:'true',AP_LOG_CHANNEL_ID:L,HUNTING_CHANNEL_ID:H,MINING_CHANNEL_ID:M,AP_EXCLUDED_IDS:L});
+  assert.deepEqual([fromEnvOnly.log,fromEnvOnly.hunting,fromEnvOnly.mining,fromEnvOnly.excluded.size],[null,null,null,0],'old .env values are ignored');
+  const cfg=liveConfig({LEDGER_LIVE:'true'},{log_channel:L,hunting_channel:H,mining_channel:M});
+  assert.deepEqual([cfg.log,cfg.hunting,cfg.mining],[L,H,M]);
+  assert.equal(gatheringKind({channelId:H},cfg),'hunting');assert.equal(gatheringKind({channelId:M},cfg),'mining');assert.equal(gatheringKind({channelId:L},cfg),null);
+  assert.equal(liveConfig({},{log_channel:'not-an-id'}).log,null);
 });
 test('gathering commands and Avrae errors are recognised',()=>{
   assert.ok(gatheringCommand('!mine','mining'));assert.ok(gatheringCommand(' !MINE  ','mining'));assert.ok(!gatheringCommand('!mines','mining'));

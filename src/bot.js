@@ -14,10 +14,10 @@ import { QuestFeedback, questFeedbackCommand } from './quest-feedback.js';
 import { Birthdays, birthdayCommand, BIRTHDAY_CHANNEL_ID } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
-import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
+import { GuildConfigStore, importFromEnv, settingsFromEnv, SETTING } from './guild-settings.js';
 
-const { DISCORD_TOKEN, DISCORD_GUILD_ID, TEST_CHANNEL_ID } = process.env;
-const live = liveConfig();
+const { DISCORD_TOKEN, DISCORD_GUILD_ID } = process.env;
+let live = liveConfig(); // channels filled in from the server's settings below
 const savedTestMode = process.env.AP_TEST_MODE === 'true' || live.live;
 let pool;
 let ledger;
@@ -41,9 +41,13 @@ if (pool) {
   } catch (e) { console.error(`Server settings could not initialize. Check DATABASE_URL and database access. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); await pool.end(); process.exit(1); }
 }
 // Read once at startup for now; Step 4 makes these per server and live.
-const settings = guildConfig ? (await guildConfig.get(DISCORD_GUILD_ID)).settings : {};
-if (!DISCORD_TOKEN || !/^\d{17,20}$/.test(DISCORD_GUILD_ID ?? '') || !/^\d{17,20}$/.test(TEST_CHANNEL_ID ?? '')) {
-  console.error('Configure DISCORD_TOKEN, DISCORD_GUILD_ID and TEST_CHANNEL_ID.');
+// Without a database (old ownership-test mode) there is no settings table, so the
+// same settings are built from .env instead.
+const settings = guildConfig ? (await guildConfig.get(DISCORD_GUILD_ID)).settings : settingsFromEnv(process.env, {}).settings;
+live = liveConfig(process.env, settings);
+const testChannel = settings.test_channel ?? null;
+if (!DISCORD_TOKEN || !/^\d{17,20}$/.test(DISCORD_GUILD_ID ?? '') || (!live.live && !testChannel)) {
+  console.error('Configure DISCORD_TOKEN and DISCORD_GUILD_ID, and set the Test channel (needed outside live mode).');
   process.exit(1);
 }
 const client = new Client({
@@ -91,10 +95,10 @@ async function trustedProxy(message) {
   return { trusted: cached.ownerId === expected, detail: `Expected creator ID: ${expected}; actual creator ID: ${cached.ownerId ?? 'not supplied by Discord'}.` };
 }
 // TEST mode: only #bot-testing. LIVE: every in-character channel not excluded in live.js.
-function isTracked(message) { return live.live ? earnsWritingAP(message, live, DISCORD_GUILD_ID) : message.guildId === DISCORD_GUILD_ID && message.channelId === TEST_CHANNEL_ID; }
+function isTracked(message) { return live.live ? earnsWritingAP(message, live, DISCORD_GUILD_ID) : message.guildId === DISCORD_GUILD_ID && message.channelId === testChannel; }
 const link = (channelId, messageId) => `https://discord.com/channels/${DISCORD_GUILD_ID}/${channelId}/${messageId}`;
 async function report(payload) {
-  const target = live.live ? live.log : TEST_CHANNEL_ID;
+  const target = live.live ? live.log : testChannel;
   if (!target) return;
   const channel = await client.channels.fetch(target);
   if (channel?.isTextBased()) await channel.send(typeof payload === 'string' ? notice(null, payload, 'neutral') : payload);
@@ -113,7 +117,7 @@ if (pool) {
   try { await birthdays.init(); } catch { console.error('Birthdays could not initialize; /birthday is off.'); birthdays = null; }
 }
 const birthdayTimer = setInterval(() => { if (birthdays && client.isReady()) birthdays.run().catch(e => console.error(`Birthday check could not complete; it will try again shortly. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); }, 60 * 60000);
-if (ledger) ledger.staffNotice = async payload => { if (!(live.live ? live.log : TEST_CHANNEL_ID)) throw new Error('No staff channel configured.'); await report(payload); };
+if (ledger) ledger.staffNotice = async payload => { if (!(live.live ? live.log : testChannel)) throw new Error('No staff channel configured.'); await report(payload); };
 client.once(Events.ClientReady, async () => {
   console.log(`Ledger connected. Mode: ${live.live ? 'LIVE' : savedTestMode ? 'saved TEST AP' : 'ownership test'}.`);
   try {
@@ -122,16 +126,28 @@ client.once(Events.ClientReady, async () => {
     const modRole = /^\d{17,20}$/.test(modId) ? await guild.roles.fetch(modId).catch(() => null) : null;
     console.log(`Moderator role for reviews: ${modRole ? `${modRole.name} (${modId})` : `NOT FOUND (${modId || 'unset'})`}.`);
     for (const id of settings.staff_roles ?? []) { const r = await guild.roles.fetch(id).catch(() => null); console.log(`Staff role: ${r ? `${r.name} (${id})` : `NOT FOUND (${id})`}.`); }
-    for (const [label, key] of [['Character review channel','CHARACTERS_CHANNEL_ID'],['AP log','AP_LOG_CHANNEL_ID'],['Quest channel','QUEST_CHANNEL_ID'],['Quest test channel','QUEST_TEST_CHANNEL_ID'],['Test channel','TEST_CHANNEL_ID'],['Quest feedback forum','QUEST_FEEDBACK_FORUM_ID'],['Quest feedback log','QUEST_FEEDBACK_LOG_CHANNEL_ID'],['Birthday channel','BIRTHDAY_CHANNEL_ID']]) {
-      const id = key === 'CHARACTERS_CHANNEL_ID' ? (settings.review_channel ?? '') : (process.env[key] ?? '').trim() || (key === 'BIRTHDAY_CHANNEL_ID' ? BIRTHDAY_CHANNEL_ID : '');
-      if (!id) { console.log(`${label}: not set (${key}).`); continue; }
+    // [label, channel ID, where it's set]
+    const fromEnv = key => (process.env[key] ?? '').trim() || (key === 'BIRTHDAY_CHANNEL_ID' ? BIRTHDAY_CHANNEL_ID : '');
+    for (const [label, id, source] of [
+      ['Character review channel', settings.review_channel, 'Character review channel setting'],
+      ['AP log', settings.log_channel, 'Staff log channel setting'],
+      ['Hunting channel', settings.hunting_channel, 'Hunting channel setting'],
+      ['Mining channel', settings.mining_channel, 'Mining channel setting'],
+      ['Quest channel', fromEnv('QUEST_CHANNEL_ID'), 'QUEST_CHANNEL_ID'],
+      ['Quest test channel', fromEnv('QUEST_TEST_CHANNEL_ID'), 'QUEST_TEST_CHANNEL_ID'],
+      ['Test channel', testChannel, 'Test channel setting'],
+      ['Quest feedback forum', fromEnv('QUEST_FEEDBACK_FORUM_ID'), 'QUEST_FEEDBACK_FORUM_ID'],
+      ['Quest feedback log', fromEnv('QUEST_FEEDBACK_LOG_CHANNEL_ID'), 'QUEST_FEEDBACK_LOG_CHANNEL_ID'],
+      ['Birthday channel', fromEnv('BIRTHDAY_CHANNEL_ID'), 'BIRTHDAY_CHANNEL_ID']]) {
+      if (!id) { console.log(`${label}: not set (${source}).`); continue; }
       const ch = await client.channels.fetch(id).catch(e => ({ error: e.code ?? 'unknown' }));
-      if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check ${key} and the Ledger's View Channel permission.`); continue; }
-      const extra = key === 'CHARACTERS_CHANNEL_ID' ? missingReviewPermissions(ch, client.user) : [];
+      if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check the ${source} and the Ledger's View Channel permission.`); continue; }
+      const extra = label === 'Character review channel' ? missingReviewPermissions(ch, client.user) : [];
       console.log(`${label}: #${ch.name} (${id})${extra.length ? ` MISSING ${extra.join(', ')}` : ''}.`);
     }
+    console.log(`No-AP channels and categories: ${live.excluded.size}.`);
     for (const command of [...commands, ...(questFeedback ? [questFeedbackCommand] : []), ...(birthdays ? [birthdayCommand] : [])]) await guild.commands.create(command);
-    await report(live.live ? notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${live.hunting || live.mining ? '' : '\nHunting/mining AP is off: set HUNTING_CHANNEL_ID and MINING_CHANNEL_ID.'}`, 'success') : savedTestMode ? notice('📒 The Ledger is online', 'Matched Tupper messages in this channel earn **TEST** AP. Use `/ledger-ap` to check your balance. Real progression is unaffected.', 'info') : notice('📒 The Ledger is online', 'Ownership test mode. No AP is awarded.', 'neutral'));
+    await report(live.live ? notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${live.hunting || live.mining ? '' : '\nHunting/mining AP is off: set the Hunting and Mining channels.'}`, 'success') : savedTestMode ? notice('📒 The Ledger is online', 'Matched Tupper messages in this channel earn **TEST** AP. Use `/ledger-ap` to check your balance. Real progression is unaffected.', 'info') : notice('📒 The Ledger is online', 'Ownership test mode. No AP is awarded.', 'neutral'));
   }
   catch { console.error('Cannot post startup greeting; check test-channel permissions.'); }
   void publishPending();
@@ -162,7 +178,7 @@ client.on(Events.InteractionCreate, async interaction => {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const characterCommand=['ledger-character','ledger-review','ledger-approve','ledger-reject','ledger-slots'].includes(interaction.commandName);
     const inReviews=settings.review_channel&&(interaction.channelId===settings.review_channel||interaction.channel?.parentId===settings.review_channel);
-    if (interaction.guildId !== DISCORD_GUILD_ID || (!live.live && interaction.channelId !== TEST_CHANNEL_ID&&!(characterCommand&&inReviews))) return await interaction.editReply(notice('Wrong channel', 'Use this command in bot-testing, or use character commands inside your character review thread.', 'neutral'));
+    if (interaction.guildId !== DISCORD_GUILD_ID || (!live.live && interaction.channelId !== testChannel&&!(characterCommand&&inReviews))) return await interaction.editReply(notice('Wrong channel', 'Use this command in bot-testing, or use character commands inside your character review thread.', 'neutral'));
     if (!ledger) return await interaction.editReply(notice('Ledger offline', 'Saved AP testing is turned off right now.', 'neutral'));
     const result = await handleCommand(interaction,ledger,DISCORD_GUILD_ID);
     await interaction.editReply(typeof result === 'string' ? notice(null, result, 'info') : result);

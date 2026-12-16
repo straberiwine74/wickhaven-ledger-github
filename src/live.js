@@ -1,18 +1,12 @@
-// Live AP settings. Everything is read from environment variables so staff
-// can change channels in Vercel without a code change.
-//
-// LEDGER_LIVE=true          real AP everywhere in-character; TEST labels off
-// AP_LOG_CHANNEL_ID         staff-only channel for AP award / held-message cards
-// AP_EXCLUDED_IDS           comma list of channel, forum or category IDs that never
-//                           earn AP (defaults below: OOC, setup, rules and staff spaces)
-// HUNTING_CHANNEL_ID, MINING_CHANNEL_ID   gathering channels (1 AP/day total)
-export const DEFAULT_EXCLUDED=[
-
-];
-const ids=v=>String(v??'').split(',').map(s=>s.trim()).filter(s=>/^\d{17,20}$/.test(s));
-export function liveConfig(env=process.env) {
-  const excluded=new Set(env.AP_EXCLUDED_IDS!==undefined&&env.AP_EXCLUDED_IDS.trim()!==''?ids(env.AP_EXCLUDED_IDS):DEFAULT_EXCLUDED);
-  return {live:env.LEDGER_LIVE==='true',excluded,log:ids(env.AP_LOG_CHANNEL_ID)[0]??null,hunting:ids(env.HUNTING_CHANNEL_ID)[0]??null,mining:ids(env.MINING_CHANNEL_ID)[0]??null};
+// Live AP settings.
+// LEDGER_LIVE=true (in .env) turns on real AP everywhere in-character; TEST labels off.
+// Channels come from the server's settings (multi-server Step 2b):
+//   log_channel       staff-only channel for AP award / held-message cards
+//   ap_excluded       channels, forums or categories that never earn AP (OOC, setup, rules, staff)
+//   hunting_channel, mining_channel   gathering channels (1 AP/day total)
+export function liveConfig(env=process.env, settings={}) {
+  const one=v=>/^\d{17,20}$/.test(v??'')?v:null;
+  return {live:env.LEDGER_LIVE==='true',excluded:new Set(settings.ap_excluded??[]),log:one(settings.log_channel),hunting:one(settings.hunting_channel),mining:one(settings.mining_channel)};
 }
 // A message's channel, its parent (forum or text channel for threads, or the
 // category) and the grandparent (category of a thread's forum).
