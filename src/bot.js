@@ -14,6 +14,7 @@ import { QuestFeedback, questFeedbackCommand } from './quest-feedback.js';
 import { Birthdays, birthdayCommand, BIRTHDAY_CHANNEL_ID } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
+import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, TEST_CHANNEL_ID } = process.env;
 const live = liveConfig();
@@ -26,6 +27,17 @@ if (savedTestMode) {
   pool.on('error', () => console.error('Database connection error; no credentials logged.'));
   ledger = new TestLedger(pool, { requireApproval: live.live });
   try { await ledger.init(); } catch { console.error('Cannot initialize test ledger. Check DATABASE_URL and database access.'); await pool.end(); process.exit(1); }
+}
+// Multi-server Step 1: per-server settings table, plus a one-time copy of this
+// server's .env values into it. Nothing reads these settings yet (Step 2).
+let guildConfig = null;
+if (pool) {
+  try {
+    guildConfig = new GuildConfigStore(pool);
+    await guildConfig.init();
+    const r = await importFromEnv(pool, DISCORD_GUILD_ID);
+    if (r.imported) console.log(`Server settings imported from .env (mode ${r.mode}): ${r.keys.length} settings.${r.skipped.length ? ` Skipped invalid: ${r.skipped.map(s => `${SETTING[s.key].label} (${s.source})`).join(', ')}.` : ''}`);
+  } catch (e) { console.error(`Server settings could not initialize; the bot still runs on .env. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); guildConfig = null; }
 }
 if (!DISCORD_TOKEN || !/^\d{17,20}$/.test(DISCORD_GUILD_ID ?? '') || !/^\d{17,20}$/.test(TEST_CHANNEL_ID ?? '')) {
   console.error('Configure DISCORD_TOKEN, DISCORD_GUILD_ID and TEST_CHANNEL_ID.');

@@ -1,0 +1,243 @@
+// Per-server settings (multi-server Step 1).
+// Every channel, role and text value a server can configure is defined once in
+// SETTINGS below. That one list drives validation, /ledger-setup (Step 5), the
+// health check, and the one-time import of Thaleryn's old .env values.
+// Nothing in the bot reads these settings yet; Step 2 swaps the .env reads over.
+//
+// Bot-wide values stay in .env: DISCORD_TOKEN, DATABASE_URL, AVRAE_BOT_ID,
+// TUPPERBOX_BOT_ID, PORT, and QUEST_GUILD_IDS (owner-only quest allowlist, Step 6).
+
+export const MODES = ['off', 'test', 'live'];
+
+// Discord channel type numbers: 0 text, 4 category, 5 announcement, 15 forum.
+const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15];
+
+// type: channel | channels | role | roles | text
+// required: modes in which the setting must be set before the server can switch to that mode
+// quests: true = only shown and checked in quest-enabled servers
+// env: old .env variable imported once for Thaleryn
+export const SETTINGS = [
+  // Core
+  { key: 'staff_roles', label: 'Staff roles', group: 'Core', type: 'roles', env: 'MODERATOR_ROLE_IDS',
+    help: 'Roles that can use staff commands (adjust AP, review characters). Administrators are always staff.' },
+  { key: 'review_ping_role', label: 'Review ping role', group: 'Core', type: 'role', required: ['test', 'live'],
+    help: 'Role pinged when a character or respec is ready for review.' },
+  { key: 'log_channel', label: 'Staff log channel', group: 'Core', type: 'channel', channelTypes: TEXT, required: ['live'], env: 'AP_LOG_CHANNEL_ID',
+    help: 'Private staff channel for AP awards, held messages and Ledger notices.' },
+  { key: 'test_channel', label: 'Test channel', group: 'Core', type: 'channel', channelTypes: TEXT, required: ['test'], env: 'TEST_CHANNEL_ID',
+    help: 'In test mode, the only channel that earns TEST AP and accepts Ledger commands. Also the staff log in test mode.' },
+  { key: 'display_name', label: 'Display name', group: 'Core', type: 'text', max: 60, env: 'LEDGER_DISPLAY_NAME',
+    help: 'Name used in welcome and birthday messages. Leave blank to use the Discord server name.' },
+  // Characters
+  { key: 'review_channel', label: 'Character review channel', group: 'Characters', type: 'channel', channelTypes: [0], required: ['test', 'live'], env: 'CHARACTERS_CHANNEL_ID',
+    help: 'Text channel where the Ledger opens private character review and respec threads.' },
+  { key: 'applicant_role', label: 'Applicant role', group: 'Characters', type: 'role', env: 'APPLICANT_ROLE_ID',
+    help: 'Removed when a player’s character is approved. Leave blank to skip.' },
+  { key: 'adventurer_role', label: 'Adventurer role', group: 'Characters', type: 'role', env: 'ADVENTURER_ROLE_ID',
+    help: 'Added when a player’s character is approved. Leave blank to skip.' },
+  { key: 'directory_forum', label: 'Character directory forum', group: 'Characters', type: 'channel', channelTypes: FORUM, env: 'CHARACTER_DIRECTORY_ID',
+    help: 'Forum where approved players post their character. Linked in the approval welcome.' },
+  { key: 'directory_template_url', label: 'Directory template link', group: 'Characters', type: 'text', url: true, max: 200, env: 'DIRECTORY_TEMPLATE_URL',
+    help: 'Optional Discord link to the directory template post.' },
+  { key: 'bot_commands_channel', label: 'Bot commands channel', group: 'Characters', type: 'channel', channelTypes: TEXT, env: 'BOT_SPAM_CHANNEL_ID',
+    help: 'Where the approval welcome tells players to run !import.' },
+  { key: 'lfg_channel', label: 'Looking-for-group channel', group: 'Characters', type: 'channel', channelTypes: TEXT_OR_FORUM, env: 'LFG_CHANNEL_ID',
+    help: 'Optional. Linked in the approval welcome.' },
+  // AP
+  { key: 'ap_excluded', label: 'No-AP channels', group: 'AP', type: 'channels', channelTypes: ANY_FOR_EXCLUDE, env: 'AP_EXCLUDED_IDS',
+    help: 'Channels, forums or whole categories that never earn writing AP (OOC, rules, staff).' },
+  { key: 'hunting_channel', label: 'Hunting channel', group: 'AP', type: 'channel', channelTypes: TEXT, env: 'HUNTING_CHANNEL_ID',
+    help: 'Optional. !hunt end here earns daily gathering AP.' },
+  { key: 'mining_channel', label: 'Mining channel', group: 'AP', type: 'channel', channelTypes: TEXT, env: 'MINING_CHANNEL_ID',
+    help: 'Optional. !mine here earns daily gathering AP.' },
+  // Community
+  { key: 'birthday_channel', label: 'Birthday channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'BIRTHDAY_CHANNEL_ID',
+    help: 'Optional. Birthday shout-outs post here. /birthday is off if blank.' },
+  { key: 'birthday_role', label: 'Birthday role', group: 'Community', type: 'role', env: 'BIRTHDAY_ROLE_ID',
+    help: 'Optional. Given for the day on a player’s birthday.' },
+  { key: 'quest_feedback_forum', label: 'Quest feedback forum', group: 'Community', type: 'channel', channelTypes: FORUM, env: 'QUEST_FEEDBACK_FORUM_ID',
+    help: 'Optional. Forum where /quest posts anonymous reviews. /quest is off if blank.' },
+  { key: 'quest_feedback_log', label: 'Quest feedback audit channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'QUEST_FEEDBACK_LOG_CHANNEL_ID',
+    help: 'Optional. Private staff channel that records who wrote each review.' },
+  // Quests (quest-enabled servers only)
+  { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['test', 'live'], env: 'QUEST_TEST_CHANNEL_ID',
+    help: 'Staff channel where test quests can be run.' },
+  { key: 'quest_channel', label: 'Quest channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, env: 'QUEST_CHANNEL_ID',
+    help: 'Player channel where live quests are run with !depart.' }
+];
+export const SETTING = Object.fromEntries(SETTINGS.map(s => [s.key, s]));
+export const GROUPS = [...new Set(SETTINGS.map(s => s.group))];
+
+// Values Thaleryn used through hard-coded fallbacks in the code. The import keeps
+// them so nothing changes when Step 2 removes those fallbacks from the code.
+export const THALERYN_LEGACY = {
+  applicant_role: '1553525639661752390',   // roles.js
+  adventurer_role: '1553524532873134210',  // roles.js
+  directory_forum: '1568995973173219528',  // approval-welcome.js
+  bot_commands_channel: '1553519169595646104', // approval-welcome.js
+  birthday_channel: '1553528903182585896', // birthdays.js (#announcements)
+  lfg_channel: '1553529661135528046',      // text "#looking-for-group" in approval-welcome.js
+  display_name: 'Wickhaven'                // "Wickhaven" in welcome and birthday text
+};
+
+export const guildConfigSchema = [
+  `CREATE TABLE IF NOT EXISTS ledger_guild_config (
+    guild_id text PRIMARY KEY,
+    mode text NOT NULL DEFAULT 'off' CHECK (mode IN ('off','test','live')),
+    settings jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by text)`,
+  `CREATE TABLE IF NOT EXISTS ledger_guild_config_audit (
+    guild_id text NOT NULL, changed_by text NOT NULL, setting text NOT NULL,
+    old_value jsonb, new_value jsonb, created_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS ledger_guild_config_audit_guild ON ledger_guild_config_audit (guild_id, created_at)`
+];
+
+export class SettingError extends Error {}
+const snowflake = v => /^\d{17,20}$/.test(String(v ?? '').trim());
+const idList = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => String(s).trim()).filter(Boolean);
+
+// Checks and normalizes one value. null or '' clears the setting.
+export function normalizeSetting(key, value) {
+  const s = SETTING[key];
+  if (!s) throw new SettingError(`Unknown setting: ${key}.`);
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && !value.length)) return null;
+  if (s.type === 'channel' || s.type === 'role') {
+    const id = String(value).trim();
+    if (!snowflake(id)) throw new SettingError(`${s.label} must be a Discord ID.`);
+    return id;
+  }
+  if (s.type === 'channels' || s.type === 'roles') {
+    const ids = [...new Set(idList(value))];
+    const bad = ids.filter(id => !snowflake(id));
+    if (bad.length) throw new SettingError(`${s.label} has values that aren’t Discord IDs: ${bad.join(', ')}.`);
+    if (ids.length > 50) throw new SettingError(`${s.label} can hold at most 50 entries.`);
+    return ids.length ? ids : null;
+  }
+  const text = String(value).trim();
+  if (/[\r\n]/.test(text) || text.length > (s.max ?? 100)) throw new SettingError(`${s.label} must be one line of at most ${s.max ?? 100} characters.`);
+  if (s.url && !/^https:\/\/(www\.)?discord\.com\/channels\/\d{17,20}\/\d{17,20}(\/\d{17,20})?$/.test(text)) throw new SettingError(`${s.label} must be a Discord message or channel link.`);
+  return text;
+}
+
+// Settings that must be set before a server can use `mode`.
+export function missingForMode(config, mode, { quests = false } = {}) {
+  return SETTINGS.filter(s => s.required?.includes(mode) && (!s.quests || quests) && config.settings[s.key] == null).map(s => s.key);
+}
+
+const defaults = guildId => ({ guildId, mode: 'off', settings: {}, exists: false });
+const rowToConfig = r => ({ guildId: r.guild_id, mode: r.mode, settings: r.settings ?? {}, exists: true, updatedAt: r.updated_at, updatedBy: r.updated_by });
+
+export class GuildConfigStore {
+  constructor(pool) { this.pool = pool; this.cache = new Map(); }
+  async init() { for (const sql of guildConfigSchema) await this.pool.query(sql); }
+
+  // Cached. Servers with no row read as mode 'off' with no settings.
+  async get(guildId) {
+    if (this.cache.has(guildId)) return this.cache.get(guildId);
+    const row = (await this.pool.query('SELECT * FROM ledger_guild_config WHERE guild_id=$1', [guildId])).rows[0];
+    const config = row ? rowToConfig(row) : defaults(guildId);
+    this.cache.set(guildId, config);
+    return config;
+  }
+  async guilds() { return (await this.pool.query('SELECT guild_id FROM ledger_guild_config ORDER BY guild_id')).rows.map(r => r.guild_id); }
+  // Creates the row (mode off) if it doesn't exist. Used when the bot joins a server.
+  async ensure(guildId, changedBy = 'system') {
+    await this.pool.query('INSERT INTO ledger_guild_config (guild_id,updated_by) VALUES ($1,$2) ON CONFLICT DO NOTHING', [guildId, changedBy]);
+    this.cache.delete(guildId);
+    return this.get(guildId);
+  }
+
+  // Sets several settings at once (null clears one). Every change gets an audit row.
+  async update(guildId, changes, changedBy) {
+    const normalized = Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, normalizeSetting(k, v)]));
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      await db.query('INSERT INTO ledger_guild_config (guild_id,updated_by) VALUES ($1,$2) ON CONFLICT DO NOTHING', [guildId, changedBy]);
+      const current = (await db.query('SELECT settings FROM ledger_guild_config WHERE guild_id=$1 FOR UPDATE', [guildId])).rows[0].settings ?? {};
+      const next = { ...current };
+      for (const [key, value] of Object.entries(normalized)) {
+        const old = current[key] ?? null;
+        if (JSON.stringify(old) === JSON.stringify(value)) continue;
+        if (value === null) delete next[key]; else next[key] = value;
+        await db.query('INSERT INTO ledger_guild_config_audit (guild_id,changed_by,setting,old_value,new_value) VALUES ($1,$2,$3,$4,$5)',
+          [guildId, changedBy, key, JSON.stringify(old), JSON.stringify(value)]);
+      }
+      await db.query('UPDATE ledger_guild_config SET settings=$2, updated_at=now(), updated_by=$3 WHERE guild_id=$1', [guildId, JSON.stringify(next), changedBy]);
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
+    finally { db.release(); this.cache.delete(guildId); }
+    return this.get(guildId);
+  }
+  set(guildId, key, value, changedBy) { return this.update(guildId, { [key]: value }, changedBy); }
+  clear(guildId, key, changedBy) { return this.update(guildId, { [key]: null }, changedBy); }
+
+  // Refuses with the missing settings when the server isn't ready for `mode`.
+  async setMode(guildId, mode, changedBy, { quests = false } = {}) {
+    if (!MODES.includes(mode)) throw new SettingError(`Mode must be one of: ${MODES.join(', ')}.`);
+    const config = await this.get(guildId);
+    const missing = missingForMode(config, mode, { quests });
+    if (missing.length) throw new SettingError(`Can’t switch to ${mode}. Set these first: ${missing.map(k => SETTING[k].label).join(', ')}.`);
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      await db.query('INSERT INTO ledger_guild_config (guild_id,updated_by) VALUES ($1,$2) ON CONFLICT DO NOTHING', [guildId, changedBy]);
+      const old = (await db.query('SELECT mode FROM ledger_guild_config WHERE guild_id=$1 FOR UPDATE', [guildId])).rows[0].mode;
+      if (old !== mode) {
+        await db.query('UPDATE ledger_guild_config SET mode=$2, updated_at=now(), updated_by=$3 WHERE guild_id=$1', [guildId, mode, changedBy]);
+        await db.query('INSERT INTO ledger_guild_config_audit (guild_id,changed_by,setting,old_value,new_value) VALUES ($1,$2,$3,$4,$5)',
+          [guildId, changedBy, 'mode', JSON.stringify(old), JSON.stringify(mode)]);
+      }
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
+    finally { db.release(); this.cache.delete(guildId); }
+    return this.get(guildId);
+  }
+
+  async history(guildId, limit = 20) {
+    return (await this.pool.query('SELECT changed_by,setting,old_value,new_value,created_at FROM ledger_guild_config_audit WHERE guild_id=$1 ORDER BY created_at DESC LIMIT $2', [guildId, limit])).rows;
+  }
+}
+
+// Builds Thaleryn's settings from the old .env values (plus the code's hard-coded
+// fallbacks). Invalid values are skipped and reported, never guessed at.
+export function settingsFromEnv(env = process.env, legacy = THALERYN_LEGACY) {
+  const settings = {}, skipped = [];
+  const take = (key, value, source) => {
+    try { const v = normalizeSetting(key, value); if (v !== null) settings[key] = v; }
+    catch { skipped.push({ key, source }); }
+  };
+  for (const s of SETTINGS) {
+    if (!s.env) continue;
+    const raw = env[s.env];
+    if (raw !== undefined && String(raw).trim() !== '') take(s.key, raw, s.env);
+    else if (legacy[s.key] !== undefined) take(s.key, legacy[s.key], 'code default');
+  }
+  // The first moderator role is the one pinged for reviews today.
+  const firstMod = idList(env.MODERATOR_ROLE_IDS)[0];
+  if (firstMod) take('review_ping_role', firstMod, 'MODERATOR_ROLE_IDS (first)');
+  const mode = env.LEDGER_LIVE === 'true' ? 'live' : env.AP_TEST_MODE === 'true' ? 'test' : 'off';
+  return { settings, mode, skipped };
+}
+
+// One-time import for the server in DISCORD_GUILD_ID. Does nothing if that server
+// already has a config row, so later /ledger-setup changes are never overwritten.
+export async function importFromEnv(pool, guildId, env = process.env) {
+  if (!snowflake(guildId)) return { imported: false, reason: 'no-guild' };
+  const { settings, mode, skipped } = settingsFromEnv(env);
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const created = (await db.query(`INSERT INTO ledger_guild_config (guild_id,mode,settings,updated_by) VALUES ($1,$2,$3,'env-import')
+      ON CONFLICT DO NOTHING RETURNING guild_id`, [guildId, mode, JSON.stringify(settings)])).rows.length;
+    if (!created) { await db.query('ROLLBACK'); return { imported: false, reason: 'exists' }; }
+    await db.query(`INSERT INTO ledger_guild_config_audit (guild_id,changed_by,setting,old_value,new_value) VALUES ($1,'env-import','mode',NULL,$2)`, [guildId, JSON.stringify(mode)]);
+    for (const [key, value] of Object.entries(settings))
+      await db.query(`INSERT INTO ledger_guild_config_audit (guild_id,changed_by,setting,old_value,new_value) VALUES ($1,'env-import',$2,NULL,$3)`, [guildId, key, JSON.stringify(value)]);
+    await db.query('COMMIT');
+    return { imported: true, mode, keys: Object.keys(settings), skipped };
+  } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
+  finally { db.release(); }
+}
