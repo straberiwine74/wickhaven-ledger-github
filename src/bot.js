@@ -11,7 +11,7 @@ import { Respecs, respecInteraction } from './respecs.js';
 import { CharacterNotifications } from './character-notifications.js';
 import { installQuests } from './quest-discord.js';
 import { QuestFeedback, questFeedbackCommand } from './quest-feedback.js';
-import { Birthdays, birthdayCommand, BIRTHDAY_CHANNEL_ID } from './birthdays.js';
+import { Birthdays, birthdayCommandFor } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, settingsFromEnv, SETTING } from './guild-settings.js';
@@ -103,17 +103,16 @@ async function report(payload) {
   const channel = await client.channels.fetch(target);
   if (channel?.isTextBased()) await channel.send(typeof payload === 'string' ? notice(null, payload, 'neutral') : payload);
 }
-// /quest feedback: QUEST_FEEDBACK_FORUM_ID (the quest-feedback forum) and
-// QUEST_FEEDBACK_LOG_CHANNEL_ID (staff-only audit channel).
+// /quest feedback: Quest feedback forum and Quest feedback audit channel settings.
 let questFeedback = null;
-if (pool && /^\d{17,20}$/.test(process.env.QUEST_FEEDBACK_FORUM_ID ?? '')) {
-  questFeedback = new QuestFeedback(pool, client, { guildId: DISCORD_GUILD_ID, forumId: process.env.QUEST_FEEDBACK_FORUM_ID, logId: process.env.QUEST_FEEDBACK_LOG_CHANNEL_ID });
+if (pool && settings.quest_feedback_forum) {
+  questFeedback = new QuestFeedback(pool, client, { guildId: DISCORD_GUILD_ID, forumId: settings.quest_feedback_forum, logId: settings.quest_feedback_log });
   try { await questFeedback.init(); } catch { console.error('Quest feedback could not initialize; /quest is off.'); questFeedback = null; }
 }
-// /birthday shout-outs (BIRTHDAY_CHANNEL_ID, BIRTHDAY_ROLE_ID).
+// /birthday shout-outs: Birthday channel (off without it), Birthday role, Display name settings.
 let birthdays = null;
-if (pool) {
-  birthdays = new Birthdays(pool, client, { guildId: DISCORD_GUILD_ID });
+if (pool && settings.birthday_channel) {
+  birthdays = new Birthdays(pool, client, { guildId: DISCORD_GUILD_ID, channelId: settings.birthday_channel, roleId: settings.birthday_role, displayName: settings.display_name });
   try { await birthdays.init(); } catch { console.error('Birthdays could not initialize; /birthday is off.'); birthdays = null; }
 }
 const birthdayTimer = setInterval(() => { if (birthdays && client.isReady()) birthdays.run().catch(e => console.error(`Birthday check could not complete; it will try again shortly. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); }, 60 * 60000);
@@ -127,7 +126,7 @@ client.once(Events.ClientReady, async () => {
     console.log(`Moderator role for reviews: ${modRole ? `${modRole.name} (${modId})` : `NOT FOUND (${modId || 'unset'})`}.`);
     for (const id of settings.staff_roles ?? []) { const r = await guild.roles.fetch(id).catch(() => null); console.log(`Staff role: ${r ? `${r.name} (${id})` : `NOT FOUND (${id})`}.`); }
     // [label, channel ID, where it's set]
-    const fromEnv = key => (process.env[key] ?? '').trim() || (key === 'BIRTHDAY_CHANNEL_ID' ? BIRTHDAY_CHANNEL_ID : '');
+    const fromEnv = key => (process.env[key] ?? '').trim();
     for (const [label, id, source] of [
       ['Character review channel', settings.review_channel, 'Character review channel setting'],
       ['AP log', settings.log_channel, 'Staff log channel setting'],
@@ -136,9 +135,9 @@ client.once(Events.ClientReady, async () => {
       ['Quest channel', fromEnv('QUEST_CHANNEL_ID'), 'QUEST_CHANNEL_ID'],
       ['Quest test channel', fromEnv('QUEST_TEST_CHANNEL_ID'), 'QUEST_TEST_CHANNEL_ID'],
       ['Test channel', testChannel, 'Test channel setting'],
-      ['Quest feedback forum', fromEnv('QUEST_FEEDBACK_FORUM_ID'), 'QUEST_FEEDBACK_FORUM_ID'],
-      ['Quest feedback log', fromEnv('QUEST_FEEDBACK_LOG_CHANNEL_ID'), 'QUEST_FEEDBACK_LOG_CHANNEL_ID'],
-      ['Birthday channel', fromEnv('BIRTHDAY_CHANNEL_ID'), 'BIRTHDAY_CHANNEL_ID']]) {
+      ['Quest feedback forum', settings.quest_feedback_forum, 'Quest feedback forum setting'],
+      ['Quest feedback log', settings.quest_feedback_log, 'Quest feedback audit channel setting'],
+      ['Birthday channel', settings.birthday_channel, 'Birthday channel setting']]) {
       if (!id) { console.log(`${label}: not set (${source}).`); continue; }
       const ch = await client.channels.fetch(id).catch(e => ({ error: e.code ?? 'unknown' }));
       if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check the ${source} and the Ledger's View Channel permission.`); continue; }
@@ -146,7 +145,9 @@ client.once(Events.ClientReady, async () => {
       console.log(`${label}: #${ch.name} (${id})${extra.length ? ` MISSING ${extra.join(', ')}` : ''}.`);
     }
     console.log(`No-AP channels and categories: ${live.excluded.size}.`);
-    for (const command of [...commands, ...(questFeedback ? [questFeedbackCommand] : []), ...(birthdays ? [birthdayCommand] : [])]) await guild.commands.create(command);
+    if (settings.birthday_role) { const r = await guild.roles.fetch(settings.birthday_role).catch(() => null); console.log(`Birthday role: ${r ? `${r.name} (${settings.birthday_role})` : `NOT FOUND (${settings.birthday_role})`}.`); }
+    console.log(`Display name: ${settings.display_name || `${guild.name} (Discord server name)`}.`);
+    for (const command of [...commands, ...(questFeedback ? [questFeedbackCommand] : []), ...(birthdays ? [birthdayCommandFor(settings.display_name || guild.name)] : [])]) await guild.commands.create(command);
     await report(live.live ? notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${live.hunting || live.mining ? '' : '\nHunting/mining AP is off: set the Hunting and Mining channels.'}`, 'success') : savedTestMode ? notice('📒 The Ledger is online', 'Matched Tupper messages in this channel earn **TEST** AP. Use `/ledger-ap` to check your balance. Real progression is unaffected.', 'info') : notice('📒 The Ledger is online', 'Ownership test mode. No AP is awarded.', 'neutral'));
   }
   catch { console.error('Cannot post startup greeting; check test-channel permissions.'); }

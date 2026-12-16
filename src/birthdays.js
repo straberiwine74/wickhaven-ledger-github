@@ -2,18 +2,18 @@
 // Chicago time, the Ledger posts one shout-out for everyone with a birthday
 // that day and gives them the Birthday role, which comes off the next day.
 // Feb 29 birthdays are celebrated on Feb 28 in non-leap years.
-// Settings: BIRTHDAY_CHANNEL_ID (defaults to #announcements), BIRTHDAY_ROLE_ID (optional).
+// Settings (per server): birthday_channel (birthdays are off without it), birthday_role
+// (optional), display_name (falls back to the Discord server name).
 import { MessageFlags } from 'discord.js';
 import { centralDay } from './activity.js';
 import { card, message, notice } from './ui.js';
 
-export const BIRTHDAY_CHANNEL_ID = process.env.BIRTHDAY_CHANNEL_ID || '1553528903182585896';
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export const birthdayCommand = {
   name: 'birthday',
-  description: 'Save your birthday for a shout-out in Wickhaven',
+  description: 'Save your birthday for a shout-out',
   options: [
     { type: 1, name: 'set', description: 'Save or change your birthday (month and day only)', options: [
       { type: 4, name: 'month', description: 'Month', required: true, choices: MONTHS.map((name, i) => ({ name, value: i + 1 })) },
@@ -22,6 +22,9 @@ export const birthdayCommand = {
     { type: 1, name: 'remove', description: 'Remove your birthday' }
   ]
 };
+
+// Registered per server, so the description can name it (Discord caps it at 100 characters).
+export const birthdayCommandFor = name => ({ ...birthdayCommand, description: `Save your birthday for a shout-out in ${name}`.slice(0, 100) });
 
 export const birthdaySchema = [
   `CREATE TABLE IF NOT EXISTS ledger_birthdays (guild_id text NOT NULL, player_id text NOT NULL,
@@ -42,9 +45,11 @@ export function celebratedOn(month, day, today) {
 }
 
 export class Birthdays {
-  constructor(pool, client, { guildId, channelId = BIRTHDAY_CHANNEL_ID, roleId = process.env.BIRTHDAY_ROLE_ID }) {
-    Object.assign(this, { pool, client, guildId, channelId, roleId: /^\d{17,20}$/.test(roleId ?? '') ? roleId : null });
+  constructor(pool, client, { guildId, channelId, roleId, displayName }) {
+    Object.assign(this, { pool, client, guildId, channelId, roleId: /^\d{17,20}$/.test(roleId ?? '') ? roleId : null, displayName: displayName || null });
   }
+  // Display name setting, else the Discord server name.
+  serverName(guild) { return this.displayName || guild?.name || 'the server'; }
   async init() { for (const sql of birthdaySchema) await this.pool.query(sql); }
   async set(playerId, month, day) {
     if (!validBirthday(month, day)) throw new Error('invalid-date');
@@ -61,7 +66,7 @@ export class Birthdays {
     if (sub === 'set') {
       const month = interaction.options.getInteger('month', true), day = interaction.options.getInteger('day', true);
       if (!validBirthday(month, day)) payload = notice('Not a real date', `${MONTHS[month - 1]} doesn’t have a day ${day}. Try again.`, 'neutral');
-      else { await this.set(interaction.user.id, month, day); payload = message(card({ title: '🎂 Birthday saved', description: `**${formatBirthday(month, day)}**. On your birthday, Wickhaven raises a tankard in your honor in <#${this.channelId}>.`, tone: 'success', footer: 'Only the month and day are saved. Use /birthday remove to opt out anytime.' })); }
+      else { await this.set(interaction.user.id, month, day); payload = message(card({ title: '🎂 Birthday saved', description: `**${formatBirthday(month, day)}**. On your birthday, ${this.serverName(interaction.guild)} raises a tankard in your honor in <#${this.channelId}>.`, tone: 'success', footer: 'Only the month and day are saved. Use /birthday remove to opt out anytime.' })); }
     } else if (sub === 'view') {
       const b = await this.get(interaction.user.id);
       payload = message(card({ title: '🎂 Your birthday', description: b ? `**${formatBirthday(b.month, b.day)}**` : 'No birthday saved. Use `/birthday set` to add one.', tone: 'info' }));
@@ -102,7 +107,7 @@ export class Birthdays {
     const channel = await this.client.channels.fetch(this.channelId).catch(() => null);
     try {
       if (!channel?.send) throw Object.assign(new Error('Channel not visible'), { code: 50001 });
-      await channel.send({ content: `🎂 Happy birthday, ${list}! Wickhaven raises a tankard in your honor today.`, allowedMentions: { parse: [], users: celebrate } });
+      await channel.send({ content: `🎂 Happy birthday, ${list}! ${this.serverName(guild)} raises a tankard in your honor today.`, allowedMentions: { parse: [], users: celebrate } });
     } catch (e) {
       // Un-claim so the next check (every 5 minutes) tries again once the channel is fixed.
       await this.pool.query('DELETE FROM ledger_birthday_celebrations WHERE guild_id=$1 AND day=$2 AND player_id = ANY($3)', [this.guildId, today, celebrate]);

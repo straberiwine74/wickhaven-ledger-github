@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { Birthdays, validBirthday, celebratedOn, birthdayCommand } from '../src/birthdays.js';
+import { Birthdays, validBirthday, celebratedOn, birthdayCommand, birthdayCommandFor } from '../src/birthdays.js';
 
 test('/birthday has set, view and remove; only real dates are accepted',()=>{
   assert.deepEqual(birthdayCommand.options.map(o=>o.name),['set','view','remove']);
@@ -17,7 +17,7 @@ test('one shout-out per day, role added then removed the next day, never repeate
   const member=id=>({roles:{cache:{has:r=>roles.get(id).has(r)},add:async r=>roles.get(id).add(r),remove:async r=>roles.get(id).delete(r)}});
   const client={guilds:{fetch:async()=>({members:{fetch:async id=>{if(!roles.has(id))throw Object.assign(new Error('Unknown Member'),{code:10007});return member(id);}}})},
     channels:{fetch:async()=>({send:async p=>posts.push(p)})}};
-  const b=new Birthdays(pool,client,{guildId:'g',channelId:'c',roleId:'1553500000000000001'});
+  const b=new Birthdays(pool,client,{guildId:'g',channelId:'c',roleId:'1553500000000000001',displayName:'Wickhaven'});
   try{
     await b.init();
     await b.set('p1',11,8);await b.set('p2',11,8);await b.set('gone',11,8);await b.set('p3',12,25);
@@ -39,4 +39,14 @@ test('one shout-out per day, role added then removed the next day, never repeate
     fail=false;
     assert.deepEqual(await b.run(new Date('2026-11-10T06:15:00Z')),['p1']);assert.equal(posts.length,2);
   }finally{await db.close();}
+});
+test('birthday text uses the display name, else the Discord server name; the command names the server',()=>{
+  const b=(displayName)=>new Birthdays({},{}, {guildId:'g',channelId:'c',displayName});
+  assert.equal(b('Wickhaven').serverName({name:'The Chronicles of Thaleryn'}),'Wickhaven');
+  assert.equal(b('').serverName({name:'Moonfall'}),'Moonfall');
+  assert.equal(b(undefined).serverName(null),'the server');
+  assert.equal(birthdayCommandFor('Moonfall').description,'Save your birthday for a shout-out in Moonfall');
+  assert.ok(birthdayCommandFor('x'.repeat(200)).description.length<=100);
+  assert.deepEqual(birthdayCommandFor('Moonfall').options,birthdayCommand.options);
+  assert.ok(!JSON.stringify(birthdayCommand).includes('Wickhaven'));
 });
