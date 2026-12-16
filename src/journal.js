@@ -1,6 +1,7 @@
 // /ledger-journal: a character's expedition journal. Players see only their own
 // characters; staff can open anyone's with the player option.
 import { UserError, staffAllowed } from './admin.js';
+import { staffRoles } from './guild-settings.js';
 import { quests, getQuest } from './quests/index.js';
 import { questFacts, SKILLS } from './quest-schema.js';
 import { card, message, clean, fitLines } from './ui.js';
@@ -109,7 +110,7 @@ export async function handleJournal(interaction,ledger,guildId) {
   let playerId=interaction.user.id;
   if(target&&target.id!==playerId) {
     const member=await interaction.guild.members.fetch(interaction.user.id);
-    if(!staffAllowed(member,(process.env.MODERATOR_ROLE_IDS??'').split(',').map(s=>s.trim()).filter(Boolean))) throw new UserError('You can only read your own journal.');
+    if(!staffAllowed(member,await staffRoles(ledger,guildId))) throw new UserError('You can only read your own journal.');
     playerId=target.id;
   }
   const c=await resolveCharacter(ledger.pool,guildId,playerId,interaction.options.getString('character'));

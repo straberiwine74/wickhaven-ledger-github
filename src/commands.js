@@ -4,6 +4,7 @@ import { serverDay } from './activity.js';
 import { characterCommands, handleCharacterCommand } from './character-commands.js';
 import { card, message, clean, testNote } from './ui.js';
 import { journalCommand, handleJournal } from './journal.js';
+import { staffRoles } from './guild-settings.js';
 
 const stringOption = (name, description, required = true, max_length = 80) => ({ type: 3, name, description, required, max_length });
 export const commands = [
@@ -51,8 +52,7 @@ export async function handleCommand(interaction, ledger, guildId) {
   }
   if (interaction.commandName === 'ledger-adjust' || interaction.commandName === 'ledger-audit') {
     const member = await interaction.guild.members.fetch(playerId);
-    const roleIds = (process.env.MODERATOR_ROLE_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
-    if (!staffAllowed(member,roleIds)) throw new UserError('Only administrators or configured moderator roles can use this command.');
+    if (!staffAllowed(member, await staffRoles(ledger, guildId))) throw new UserError('Only administrators or configured moderator roles can use this command.');
     const target = interaction.options.getUser('player',true);
     if (target.bot) throw new UserError('Choose a player, not a bot.');
     if (interaction.commandName === 'ledger-adjust') {

@@ -3,6 +3,7 @@ import { notifyChanges } from './character-notifications.js';
 import { promoteApplicant } from './roles.js';
 import { sendApprovalWelcome } from './approval-welcome.js';
 import { card, message, clean, testNote } from './ui.js';
+import { serverSettings } from './guild-settings.js';
 const statusName={pending:'Pending review',approved:'Approved',rejected:'Changes requested',retired:'Retired'};
 const statusTone={pending:'pending',approved:'success',rejected:'warning',retired:'neutral'};
 const str=(name,description,max_length=80)=>({type:3,name,description,required:true,max_length});
@@ -105,7 +106,8 @@ export async function handleCharacterCommand(interaction,ledger,guildId){
       fields:rows.slice(0,25).map(r=>({name:clean(r.name),value:`**${statusName[r.status]}**${r.status==='rejected'&&r.review_note?'\nChanges requested: '+clean(r.review_note):''}`,inline:r.status!=='rejected'}))}));
   }
   const member=await interaction.guild.members.fetch(playerId);
-  if(!staffAllowed(member,(process.env.MODERATOR_ROLE_IDS??'').split(',').map(s=>s.trim()).filter(Boolean)))throw new UserError('Only administrators or configured moderator roles can review characters.');
+  const settings=await serverSettings(ledger,guildId);
+  if(!staffAllowed(member,settings.staff_roles??[]))throw new UserError('Only administrators or configured moderator roles can review characters.');
   const player=interaction.options.getUser('player',true);
   if(player.bot)throw new UserError('Choose a player, not a bot.');
   if(interaction.commandName==='ledger-slots'){
@@ -133,9 +135,9 @@ export async function handleCharacterCommand(interaction,ledger,guildId){
   const result=await store.decide({guildId,playerId:player.id,name,moderatorId:playerId,requestId:interaction.id,decision:approved?'approved':'rejected',note:interaction.options.getString(approved?'note':'reason',true)});
   let post='';
   if(ledger.reviewPosts)try{post=await ledger.reviewPosts.sync(player.id,name);}catch{post='Decision saved; the review post update is queued for retry.';}
-  const promoted=approved&&!result.duplicate?await promoteApplicant({client:interaction.client,pool:store.pool,guildId,playerId:player.id,nameKey:name.trim().toLowerCase()}):null;
-  const welcomed=promoted&&promoted!=='left'?await sendApprovalWelcome({client:interaction.client,pool:store.pool,guildId,playerId:player.id,nameKey:name.trim().toLowerCase(),name:result.name??name}):null;
-  const roles=(welcomed==='dm'?'Next steps sent by DM. ':welcomed==='thread'?'DMs closed; next steps posted in the thread. ':'')+(promoted==='promoted'?'Adventurer added, Applicant removed.':promoted==='left'?'The player has left the server; no roles were changed.':promoted==='failed'?'The role change failed. A note is in the review post; swap the roles by hand.':'No Discord roles were changed.');
+  const promoted=approved&&!result.duplicate?await promoteApplicant({client:interaction.client,pool:store.pool,guildId,playerId:player.id,nameKey:name.trim().toLowerCase(),roles:{applicant:settings.applicant_role,adventurer:settings.adventurer_role}}):null;
+  const welcomed=promoted&&promoted!=='left'?await sendApprovalWelcome({client:interaction.client,pool:store.pool,guildId,playerId:player.id,nameKey:name.trim().toLowerCase(),name:result.name??name,settings}):null;
+  const roles=(welcomed==='dm'?'Next steps sent by DM. ':welcomed==='thread'?'DMs closed; next steps posted in the thread. ':'')+(promoted==='promoted'?'Approval roles updated.':promoted==='skipped'?'No approval roles are set up, so no roles were changed.':promoted==='left'?'The player has left the server; no roles were changed.':promoted==='failed'?'The role change failed. A note is in the review post; swap the roles by hand.':'No Discord roles were changed.');
   const dm=approved?'':await notifyChanges(ledger,interaction.id);
   return message(card({title:result.duplicate?'Review already recorded':approved?`✅ Approved: ${clean(name)}`:`✏️ Changes requested: ${clean(name)}`,description:`<@${player.id}>\n${approved?'A character slot is now in use. The first approval starts the 30/60-day clock; later approvals don\u2019t reset it.':'The player can fix the character and resubmit under the same name. No slot was used.'}`,tone:result.duplicate?'neutral':approved?'success':'warning',
     fields:[{name:'Review post',value:post},{name:'Player DM',value:dm},{name:'Recorded',value:`Your decision and note are saved. ${roles}`}]}));

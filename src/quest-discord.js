@@ -193,7 +193,7 @@ export async function installQuests(client,pool,config) {
         await interaction.editReply(suppliesView(run));return;
       }
       if(action==='race') {
-        if(!canReview(interaction)) {await interaction.editReply(notice('Staff only','Only staff can run the synthetic click-protection test.','neutral'));return;}
+        if(!canReview(interaction,(await config.guildConfig?.get(interaction.guildId).catch(()=>null))?.settings?.staff_roles)) {await interaction.editReply(notice('Staff only','Only staff can run the synthetic click-protection test.','neutral'));return;}
         const result=await runClickDiagnostic(pool);
         await interaction.editReply(notice('🧪 Simultaneous-click test passed','Three separate database sessions raced each step. Only synthetic records were used and then removed. No player expedition, supplies, or AP changed.','success',[{name:'Approaches',value:`${result.rolls} roll saved`,inline:true},{name:'Completion',value:`${result.rewards} journal record • ${result.receipts} receipt`,inline:true}]));return;
       }

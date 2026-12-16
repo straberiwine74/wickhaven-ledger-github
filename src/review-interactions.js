@@ -4,10 +4,12 @@ import { notifyChanges } from './character-notifications.js';
 import { promoteApplicant } from './roles.js';
 import { sendApprovalWelcome } from './approval-welcome.js';
 import { card, message, notice, clean } from './ui.js';
+import { serverSettings } from './guild-settings.js';
 
-export function canReview(interaction){
+// roleIds: the server's staff_roles setting. Administrators always pass.
+export function canReview(interaction,roleIds=[]){
   if(interaction.memberPermissions?.has(8n))return true;
-  const ids=(process.env.MODERATOR_ROLE_IDS??'').split(',').map(s=>s.trim()).filter(Boolean);
+  const ids=roleIds??[];
   const roles=interaction.member?.roles;
   return ids.some(id=>Array.isArray(roles)?roles.includes(id):roles?.cache?.has(id));
 }
@@ -28,7 +30,8 @@ export async function reviewInteraction(interaction,ledger,guildId){
   const match=interaction.customId?.match(/^(char-review|char-decision):(approved|rejected):([a-f0-9]{32}):(\d+)$/);
   if(!match)return false;
   try{
-    if(interaction.guildId!==guildId||!canReview(interaction))throw new UserError('Only administrators and configured Moderators can review submissions.');
+    const settings=await serverSettings(ledger,guildId);
+    if(interaction.guildId!==guildId||!canReview(interaction,settings.staff_roles))throw new UserError('Only administrators and configured Moderators can review submissions.');
     if(!ledger?.reviewPosts)throw new UserError('Public reviews are not configured.');
     if(interaction.channel?.parentId!==ledger.reviewPosts.forumId)throw new UserError('Use these controls in the character review thread.');
     const [,kind,decision,key,revisionText]=match;
@@ -48,7 +51,7 @@ export async function reviewInteraction(interaction,ledger,guildId){
       const result=await ledger.characters.decide({guildId,playerId:c.player_id,name:c.name,moderatorId:interaction.user.id,requestId:interaction.id,decision,note:interaction.fields.getTextInputValue('note'),expectedRevision:revision});
       let notice='';
       try{await ledger.reviewPosts.sync(c.player_id,c.name);}catch{notice=' The decision was saved, but the public post update is queued for retry.';}
-      if(decision==='approved'&&!result.duplicate){const promoted=await promoteApplicant({client:interaction.client,pool:ledger.characters.pool,guildId,playerId:c.player_id,nameKey:c.name_key});notice+=promoted==='promoted'?' Adventurer role granted.':promoted==='left'?' The player has left the server, so no roles were changed.':' The role change failed; see the note in the review post.';if(promoted!=='left'){const w=await sendApprovalWelcome({client:interaction.client,pool:ledger.characters.pool,guildId,playerId:c.player_id,nameKey:c.name_key,name:c.name});notice+=w==='dm'?' Next steps were sent by DM.':w==='thread'?' Their DMs are closed, so next steps were posted in the thread.':' Next steps couldn\u2019t be delivered; point them to the directory.';}}
+      if(decision==='approved'&&!result.duplicate){const promoted=await promoteApplicant({client:interaction.client,pool:ledger.characters.pool,guildId,playerId:c.player_id,nameKey:c.name_key,roles:{applicant:settings.applicant_role,adventurer:settings.adventurer_role}});notice+=promoted==='promoted'?' Approval roles updated.':promoted==='left'?' The player has left the server, so no roles were changed.':promoted==='skipped'?' No approval roles are set up, so no roles were changed.':' The role change failed; see the note in the review post.';if(promoted!=='left'){const w=await sendApprovalWelcome({client:interaction.client,pool:ledger.characters.pool,guildId,playerId:c.player_id,nameKey:c.name_key,name:c.name,settings});notice+=w==='dm'?' Next steps were sent by DM.':w==='thread'?' Their DMs are closed, so next steps were posted in the thread.':' Next steps couldn\u2019t be delivered; point them to the directory.';}}
       if(decision==='rejected')notice+=' '+await notifyChanges(ledger,interaction.id);
       await interaction.editReply(message(card({title:result.duplicate?'Review already recorded':decision==='approved'?`✅ Approved: ${clean(c.name)}`:`✏️ Returned for changes: ${clean(c.name)}`,description:(notice.trim()||'The review post has been updated.'),tone:result.duplicate?'neutral':decision==='approved'?'success':'warning'})));return true;
     }

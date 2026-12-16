@@ -89,6 +89,10 @@ test('public review buttons reject nonstaff before any database decision',async(
   const interaction={customId:'char-review:approved:'+'a'.repeat(32)+':1',guildId:g,memberPermissions:{has:()=>false},member:{roles:[]},reply:async data=>{reply=data;}};
   await reviewInteraction(interaction,{},g);assert.match(reply.embeds[0].description,/Only administrators/);
   assert.equal(canReview({memberPermissions:{has:()=>true}}),true);
+  const mod='1553523287412449310',asMember=roles=>({memberPermissions:{has:()=>false},member:{roles:{cache:{has:id=>roles.includes(id)}}}});
+  assert.equal(canReview(asMember([mod]),[mod]),true,'staff role from settings');
+  assert.equal(canReview(asMember([mod]),[]),false,'no staff roles configured: admins only');
+  assert.equal(canReview({memberPermissions:{has:()=>false},member:{roles:[mod]}},[mod]),true,'raw interaction member roles array');
 });
 test('request changes never approves; owner resubmission re-enables staff approval on the same post',async()=>{
   const db=new PGlite();const pool={query:db.query.bind(db),connect:async()=>({query:db.query.bind(db),release(){}})};

@@ -1,38 +1,54 @@
 // After staff approve a new character, the player gets a DM with their next
 // steps: post in the character directory (using the pinned template), import
-// into Avrae, and register Tupper brackets. If their DMs are closed, the same
-// steps are posted in their private review thread instead.
-// Settings: CHARACTER_DIRECTORY_ID (forum), DIRECTORY_TEMPLATE_URL (optional link
-// to the template post), BOT_SPAM_CHANNEL_ID.
+// into Avrae, register Tupper brackets, and go adventure. If their DMs are
+// closed, the same steps are posted in their private review thread instead.
+// Every channel, role and name comes from the server's settings, so each server
+// gets its own text. Steps for settings that aren't set are left out or kept generic.
 import { card, message, clean } from './ui.js';
 
-export const CHARACTER_DIRECTORY_ID = process.env.CHARACTER_DIRECTORY_ID || '1568995973173219528';
-export const BOT_SPAM_CHANNEL_ID = process.env.BOT_SPAM_CHANNEL_ID || '1553519169595646104';
-
-export function approvalSteps(name, { directoryId = CHARACTER_DIRECTORY_ID, templateUrl = process.env.DIRECTORY_TEMPLATE_URL, botSpamId = BOT_SPAM_CHANNEL_ID } = {}) {
+const ok = id => /^\d{17,20}$/.test(id ?? '');
+// opts: directoryId, templateUrl, botSpamId, lfgId
+export function approvalSteps(name, { directoryId, templateUrl, botSpamId, lfgId } = {}) {
   const template = /^https:\/\/(www\.)?discord\.com\/channels\/\d+\/\d+(\/\d+)?$/.test(templateUrl ?? '') ? ` using [the template](${templateUrl})` : ' using the template in the forum’s post guidelines';
-  return [
-    { name: '1️⃣ Add them to the directory', value: `Open <#${directoryId}>, click **New Post**, and share ${clean(name)}${template}: sheet link, portrait, appearance, personality and backstory. Tag the post **Active**.` },
-    { name: '2️⃣ Bring them into Avrae', value: `In <#${botSpamId}>: \`!import <sheet link>\`, then \`!classinfo\`, then \`!welcome\` for your starting goodies.` },
-    { name: '3️⃣ Register your Tupper', value: 'Run `/ledger-tupper register` with the same brackets you use in Tupperbox, so your in-character writing earns AP.' },
-    { name: '4️⃣ Go adventure', value: 'Grab a rumor, find a group in #looking-for-group, or set out alone with `!depart` in #solo-expeditions.' }
-  ];
+  const steps = [];
+  if (ok(directoryId)) steps.push({ title: 'Add them to the directory', value: `Open <#${directoryId}>, click **New Post**, and share ${clean(name)}${template}: sheet link, portrait, appearance, personality and backstory. Tag the post **Active**.` });
+  steps.push({ title: 'Bring them into Avrae', value: `${ok(botSpamId) ? `In <#${botSpamId}>: ` : ''}\`!import <sheet link>\`, then \`!classinfo\`, then \`!welcome\` for your starting goodies.` });
+  steps.push({ title: 'Register your Tupper', value: 'Run `/ledger-tupper register` with the same brackets you use in Tupperbox, so your in-character writing earns AP.' });
+  steps.push({ title: 'Go adventure', value: ok(lfgId) ? `Jump into a scene or find a group in <#${lfgId}>.` : 'Jump into a scene or find a group.' });
+  const numbers = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'];
+  return steps.map((s, i) => ({ name: `${numbers[i]} ${s.title}`, value: s.value }));
 }
 
-export function approvalWelcome(name, guildId, threadId, opts) {
+// opts also takes: serverName (display name or Discord server name), adventurerName (role name)
+export function approvalWelcome(name, guildId, threadId, opts = {}) {
   const fields = approvalSteps(name, opts);
   if (threadId) fields.push({ name: 'Your review thread', value: `https://discord.com/channels/${guildId}/${threadId}` });
-  return message(card({ title: `🎉 ${clean(name)} is approved!`, description: 'Welcome to Wickhaven. You now have the **Adventurer** role and the rest of Thaleryn is open to you. Here’s what to do next:', tone: 'success', fields }));
+  const server = clean(opts.serverName || 'the server');
+  const role = opts.adventurerName ? `You now have the **${clean(opts.adventurerName)}** role and the rest of ${server} is open to you. ` : '';
+  return message(card({ title: `🎉 ${clean(name)} is approved!`, description: `Welcome to ${server}. ${role}Here’s what to do next:`, tone: 'success', fields }));
+}
+
+// Builds the welcome options from the server's settings and Discord names.
+export async function welcomeOptions(client, guildId, settings = {}) {
+  let guild = null;
+  try { guild = await client.guilds.fetch(guildId); } catch {}
+  let adventurerName = null;
+  if (ok(settings.adventurer_role)) adventurerName = (await guild?.roles?.fetch(settings.adventurer_role).catch(() => null))?.name ?? null;
+  return {
+    directoryId: settings.directory_forum, templateUrl: settings.directory_template_url, botSpamId: settings.bot_commands_channel,
+    lfgId: settings.lfg_channel,
+    serverName: settings.display_name || guild?.name || null, adventurerName
+  };
 }
 
 // Never throws: the approval is already saved.
-export async function sendApprovalWelcome({ client, pool, guildId, playerId, nameKey, name }) {
+export async function sendApprovalWelcome({ client, pool, guildId, playerId, nameKey, name, settings = {} }) {
   let threadId = null, thread = null;
   try {
     threadId = (await pool.query('SELECT thread_id FROM ledger_test_review_posts WHERE guild_id=$1 AND player_id=$2 AND name_key=$3', [guildId, playerId, nameKey])).rows[0]?.thread_id ?? null;
     if (threadId) thread = await client.channels.fetch(threadId).catch(() => null);
   } catch {}
-  const payload = approvalWelcome(name, guildId, threadId);
+  const payload = approvalWelcome(name, guildId, threadId, await welcomeOptions(client, guildId, settings));
   try {
     const user = await client.users.fetch(playerId);
     await user.send(payload);

@@ -7,6 +7,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBu
 import { UserError } from './admin.js';
 import { card, message, notice, clean } from './ui.js';
 import { canReview } from './review-interactions.js';
+import { staffRoles } from './guild-settings.js';
 
 export const respecSchema = [
   `CREATE TABLE IF NOT EXISTS ledger_respec_requests (
@@ -127,7 +128,7 @@ export async function respecInteraction(interaction, ledger, guildId) {
       await interaction.editReply(message(card({ title: `🔁 Resubmitted: ${clean(r.name)}`, description: 'Your respec request is back with staff, and they’ve been alerted.', tone: 'pending' })));
       return true;
     }
-    if (!canReview(interaction)) throw new UserError('Only administrators and configured Moderators can review respecs.');
+    if (!canReview(interaction, await staffRoles(ledger, guildId))) throw new UserError('Only administrators and configured Moderators can review respecs.');
     if (button) {
       const input = new TextInputBuilder().setCustomId('note').setStyle(TextInputStyle.Paragraph).setMaxLength(500)
         .setLabel(action === 'approve' ? 'Note to the player (optional)' : 'What needs to change?').setRequired(action !== 'approve');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { SETTINGS, SETTING, normalizeSetting, missingForMode, settingsFromEnv, importFromEnv, GuildConfigStore, SettingError, THALERYN_LEGACY } from '../src/guild-settings.js';
+import { SETTINGS, SETTING, normalizeSetting, missingForMode, settingsFromEnv, importFromEnv, GuildConfigStore, SettingError, THALERYN_LEGACY, serverSettings, staffRoles } from '../src/guild-settings.js';
 
 const G = '1544310744571711558', A = '1553505636803813420', B = '1553523287412449310', C = '1568748181104107580';
 const setup = async () => {
@@ -99,4 +99,14 @@ test('the import runs once and never overwrites later changes', async () => {
   store.cache.clear();
   assert.equal((await store.get(G)).settings.log_channel, A);
   assert.deepEqual(await importFromEnv(pool, undefined, env), { imported: false, reason: 'no-guild' });
+});
+
+test('staff roles and settings come from the store; a missing store or database error means admins only', async () => {
+  const { store } = await setup();
+  await store.set(G, 'staff_roles', `${B},${A}`, 'u1');
+  assert.deepEqual(await staffRoles({ guildConfig: store }, G), [B, A]);
+  assert.deepEqual(await staffRoles({ guildConfig: store }, '1566203164464513104'), [], 'other server: nothing configured');
+  assert.deepEqual(await staffRoles({}, G), []);
+  assert.deepEqual(await staffRoles(undefined, G), []);
+  assert.deepEqual(await serverSettings({ guildConfig: { get: async () => { throw new Error('db down'); } } }, G), {});
 });

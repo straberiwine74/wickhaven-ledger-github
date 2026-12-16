@@ -28,8 +28,8 @@ if (savedTestMode) {
   ledger = new TestLedger(pool, { requireApproval: live.live });
   try { await ledger.init(); } catch { console.error('Cannot initialize test ledger. Check DATABASE_URL and database access.'); await pool.end(); process.exit(1); }
 }
-// Multi-server Step 1: per-server settings table, plus a one-time copy of this
-// server's .env values into it. Nothing reads these settings yet (Step 2).
+// Per-server settings (multi-server). Step 1 copied this server's .env values in
+// once; from Step 2 on, staff roles and character settings are read from here.
 let guildConfig = null;
 if (pool) {
   try {
@@ -37,8 +37,11 @@ if (pool) {
     await guildConfig.init();
     const r = await importFromEnv(pool, DISCORD_GUILD_ID);
     if (r.imported) console.log(`Server settings imported from .env (mode ${r.mode}): ${r.keys.length} settings.${r.skipped.length ? ` Skipped invalid: ${r.skipped.map(s => `${SETTING[s.key].label} (${s.source})`).join(', ')}.` : ''}`);
-  } catch (e) { console.error(`Server settings could not initialize; the bot still runs on .env. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); guildConfig = null; }
+    ledger.guildConfig = guildConfig;
+  } catch (e) { console.error(`Server settings could not initialize. Check DATABASE_URL and database access. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); await pool.end(); process.exit(1); }
 }
+// Read once at startup for now; Step 4 makes these per server and live.
+const settings = guildConfig ? (await guildConfig.get(DISCORD_GUILD_ID)).settings : {};
 if (!DISCORD_TOKEN || !/^\d{17,20}$/.test(DISCORD_GUILD_ID ?? '') || !/^\d{17,20}$/.test(TEST_CHANNEL_ID ?? '')) {
   console.error('Configure DISCORD_TOKEN, DISCORD_GUILD_ID and TEST_CHANNEL_ID.');
   process.exit(1);
@@ -54,11 +57,11 @@ if (process.env.QUEST_TEST_ENABLED === 'true' || live.live) {
   }
   // QUEST_CHANNEL_ID (optional): player departures channel for quests marked live.
   const liveChannel = /^\d{17,20}$/.test(process.env.QUEST_CHANNEL_ID ?? '') ? process.env.QUEST_CHANNEL_ID : null;
-  await installQuests(client,pool,{guild:DISCORD_GUILD_ID,channel:process.env.QUEST_TEST_CHANNEL_ID,liveChannel,avrae:process.env.AVRAE_BOT_ID});
+  await installQuests(client,pool,{guild:DISCORD_GUILD_ID,channel:process.env.QUEST_TEST_CHANNEL_ID,liveChannel,avrae:process.env.AVRAE_BOT_ID,guildConfig});
 }
-if(ledger&&process.env.CHARACTERS_CHANNEL_ID&&process.env.MODERATOR_ROLE_IDS){
-  ledger.reviewPosts=new ReviewPosts(pool,client,DISCORD_GUILD_ID,process.env.CHARACTERS_CHANNEL_ID,process.env.MODERATOR_ROLE_IDS.split(',')[0].trim());
-  ledger.respecs=new Respecs(pool,client,{guildId:DISCORD_GUILD_ID,channelId:process.env.CHARACTERS_CHANNEL_ID,roleId:process.env.MODERATOR_ROLE_IDS.split(',')[0].trim()});
+if(ledger&&settings.review_channel&&settings.review_ping_role){
+  ledger.reviewPosts=new ReviewPosts(pool,client,DISCORD_GUILD_ID,settings.review_channel,settings.review_ping_role);
+  ledger.respecs=new Respecs(pool,client,{guildId:DISCORD_GUILD_ID,channelId:settings.review_channel,roleId:settings.review_ping_role});
   try{await ledger.respecs.init();}catch{console.error('Respec requests could not initialize; /ledger-character respec is off.');ledger.respecs=null;}
 }
 if(ledger)ledger.notifications=new CharacterNotifications(pool,client,DISCORD_GUILD_ID);
@@ -115,11 +118,12 @@ client.once(Events.ClientReady, async () => {
   console.log(`Ledger connected. Mode: ${live.live ? 'LIVE' : savedTestMode ? 'saved TEST AP' : 'ownership test'}.`);
   try {
     const guild = await client.guilds.fetch(DISCORD_GUILD_ID);
-    const modId = (process.env.MODERATOR_ROLE_IDS ?? '').split(',')[0].trim();
+    const modId = settings.review_ping_role ?? '';
     const modRole = /^\d{17,20}$/.test(modId) ? await guild.roles.fetch(modId).catch(() => null) : null;
     console.log(`Moderator role for reviews: ${modRole ? `${modRole.name} (${modId})` : `NOT FOUND (${modId || 'unset'})`}.`);
+    for (const id of settings.staff_roles ?? []) { const r = await guild.roles.fetch(id).catch(() => null); console.log(`Staff role: ${r ? `${r.name} (${id})` : `NOT FOUND (${id})`}.`); }
     for (const [label, key] of [['Character review channel','CHARACTERS_CHANNEL_ID'],['AP log','AP_LOG_CHANNEL_ID'],['Quest channel','QUEST_CHANNEL_ID'],['Quest test channel','QUEST_TEST_CHANNEL_ID'],['Test channel','TEST_CHANNEL_ID'],['Quest feedback forum','QUEST_FEEDBACK_FORUM_ID'],['Quest feedback log','QUEST_FEEDBACK_LOG_CHANNEL_ID'],['Birthday channel','BIRTHDAY_CHANNEL_ID']]) {
-      const id = (process.env[key] ?? '').trim() || (key === 'BIRTHDAY_CHANNEL_ID' ? BIRTHDAY_CHANNEL_ID : '');
+      const id = key === 'CHARACTERS_CHANNEL_ID' ? (settings.review_channel ?? '') : (process.env[key] ?? '').trim() || (key === 'BIRTHDAY_CHANNEL_ID' ? BIRTHDAY_CHANNEL_ID : '');
       if (!id) { console.log(`${label}: not set (${key}).`); continue; }
       const ch = await client.channels.fetch(id).catch(e => ({ error: e.code ?? 'unknown' }));
       if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check ${key} and the Ledger's View Channel permission.`); continue; }
@@ -157,7 +161,7 @@ client.on(Events.InteractionCreate, async interaction => {
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const characterCommand=['ledger-character','ledger-review','ledger-approve','ledger-reject','ledger-slots'].includes(interaction.commandName);
-    const inReviews=process.env.CHARACTERS_CHANNEL_ID&&(interaction.channelId===process.env.CHARACTERS_CHANNEL_ID||interaction.channel?.parentId===process.env.CHARACTERS_CHANNEL_ID);
+    const inReviews=settings.review_channel&&(interaction.channelId===settings.review_channel||interaction.channel?.parentId===settings.review_channel);
     if (interaction.guildId !== DISCORD_GUILD_ID || (!live.live && interaction.channelId !== TEST_CHANNEL_ID&&!(characterCommand&&inReviews))) return await interaction.editReply(notice('Wrong channel', 'Use this command in bot-testing, or use character commands inside your character review thread.', 'neutral'));
     if (!ledger) return await interaction.editReply(notice('Ledger offline', 'Saved AP testing is turned off right now.', 'neutral'));
     const result = await handleCommand(interaction,ledger,DISCORD_GUILD_ID);

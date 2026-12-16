@@ -241,3 +241,11 @@ export async function importFromEnv(pool, guildId, env = process.env) {
   } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
   finally { db.release(); }
 }
+
+// Step 2 helpers. `ledger.guildConfig` is the GuildConfigStore (set in bot.js).
+// A missing store or a database error reads as "nothing configured", so staff
+// checks fail closed: only Administrators pass.
+export async function serverSettings(ledger, guildId) {
+  try { return (await ledger?.guildConfig?.get(guildId))?.settings ?? {}; } catch { return {}; }
+}
+export async function staffRoles(ledger, guildId) { return (await serverSettings(ledger, guildId)).staff_roles ?? []; }

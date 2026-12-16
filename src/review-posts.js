@@ -61,12 +61,12 @@ export class ReviewPosts{
       if(!c)throw new UserError('Submission not found.');
       let channel;
       try{channel=await this.client.channels.fetch(this.forumId);}
-      catch(e){if(e.code===50001||e.code===10003)throw new UserError(`The Ledger can’t see channel ${this.forumId} (Discord ${e.code}). Check CHARACTERS_CHANNEL_ID and give the Ledger View Channel there.`);throw e;}
-      if(channel?.type!==ChannelType.GuildText||channel.guildId!==this.guildId)throw new UserError('CHARACTERS_CHANNEL_ID must be a text channel in this server (#character-submission).');
+      catch(e){if(e.code===50001||e.code===10003)throw new UserError(`The Ledger can’t see channel ${this.forumId} (Discord ${e.code}). Check the Character review channel setting and give the Ledger View Channel there.`);throw e;}
+      if(channel?.type!==ChannelType.GuildText||channel.guildId!==this.guildId)throw new UserError('The Character review channel setting must be a text channel in this server.');
       const missing=missingReviewPermissions(channel,this.client.user);
       if(missing.length)throw new UserError(`The Ledger is missing ${missing.join(', ')} in #${channel.name}.`);
       const role=await channel.guild.roles.fetch(this.roleId);
-      if(!role)throw new UserError(`Moderator role ${this.roleId} isn’t a role in this server. Check the first ID in MODERATOR_ROLE_IDS in Vercel, then redeploy.`);
+      if(!role)throw new UserError(`Moderator role ${this.roleId} isn’t a role in this server. Check the Review ping role setting.`);
       if(c.status==='pending'&&!role.mentionable&&!channel.permissionsFor(this.client.user)?.has('MentionEveryone'))throw new UserError('The Moderator role cannot be notified. Make that role mentionable, or allow the Ledger Mention @everyone, @here, and All Roles in the review channel.');
       let post=(await db.query('SELECT * FROM ledger_test_review_posts WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[this.guildId,playerId,c.name_key])).rows[0];
       let thread,reviewMessage=null;
