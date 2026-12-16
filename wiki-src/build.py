@@ -87,6 +87,10 @@ FLAME = ('<svg class="flame" width="30" height="36" viewBox="0 0 34 40" aria-hid
          '<path d="M17 2c3 6 9 9 9 17a9 9 0 0 1-18 0c0-5 3-7 4-11 1 3 2 4 4 5-1-4 0-8 1-11z" fill="url(#fl)"/>'
          '<rect x="11" y="30" width="12" height="8" rx="2" fill="#f0d4a0"/></svg>')
 
+DISCORD = ('<div class="discord-widget"><iframe src="https://discord.com/widget?id=1544310744571711558&theme=dark" '
+           'width="100%" height="500" allowtransparency="true" frameborder="0" title="Thaleryn Discord" loading="lazy" '
+           'sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"></iframe></div>')
+           
 TOP = [("index", "Start Here"), ("places", "The World"), ("waymeet", "Guilds"),
        ("hunting", "Adventuring"), ("downtime", "Downtime"), ("commands", "Commands")]
 
@@ -155,7 +159,7 @@ def page(slug, meta, body):
 <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="side">☰</button>
 </div></header>
 <div class="wrap"><div class="layout">
-<aside class="side" id="side"><nav aria-label="Wiki pages">{sidebar(slug)}</nav></aside>
+<aside class="side" id="side"><nav aria-label="Wiki pages">{sidebar(slug)}</nav>{DISCORD}</aside>
 <main id="content">{head}
 {body.strip()}
 {pager}</main>
