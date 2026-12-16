@@ -64,4 +64,19 @@
     });
     if (input) input.addEventListener('input', function () { text = input.value.trim().toLowerCase(); apply(); });
   });
+
+  // Discord box: online count + join link only (no usernames)
+  var dw = document.querySelector('.discord-widget');
+  if (dw && window.fetch) {
+    fetch('https://discord.com/api/guilds/' + dw.dataset.guild + '/widget.json')
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (d) {
+        dw.querySelector('.dw-num').textContent = d.presence_count;
+        if (d.instant_invite) {
+          var a = dw.querySelector('.dw-join');
+          a.href = d.instant_invite; a.hidden = false;
+        }
+      })
+      .catch(function () { dw.querySelector('.dw-count').hidden = true; });
+  }
 })();

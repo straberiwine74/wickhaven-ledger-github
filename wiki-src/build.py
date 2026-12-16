@@ -87,10 +87,11 @@ FLAME = ('<svg class="flame" width="30" height="36" viewBox="0 0 34 40" aria-hid
          '<path d="M17 2c3 6 9 9 9 17a9 9 0 0 1-18 0c0-5 3-7 4-11 1 3 2 4 4 5-1-4 0-8 1-11z" fill="url(#fl)"/>'
          '<rect x="11" y="30" width="12" height="8" rx="2" fill="#f0d4a0"/></svg>')
 
-DISCORD = ('<div class="discord-widget"><iframe src="https://discord.com/widget?id=1544310744571711558&theme=dark" '
-           'width="100%" height="500" allowtransparency="true" frameborder="0" title="Thaleryn Discord" loading="lazy" '
-           'sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"></iframe></div>')
-           
+DISCORD = ('<div class="discord-widget" data-guild="1544310744571711558">'
+           '<div class="dw-title">Join us on Discord</div>'
+           '<div class="dw-count"><span class="dw-dot" aria-hidden="true"></span><span class="dw-num">…</span> online now</div>'
+           '<a class="dw-join" href="#" target="_blank" rel="noopener" hidden>Join the server</a></div>')
+
 TOP = [("index", "Start Here"), ("places", "The World"), ("waymeet", "Guilds"),
        ("hunting", "Adventuring"), ("downtime", "Downtime"), ("commands", "Commands")]
 
