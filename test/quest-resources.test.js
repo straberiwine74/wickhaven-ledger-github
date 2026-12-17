@@ -80,9 +80,12 @@ test('supplies inspection changes no revision, and concurrent submissions on loc
 test('players cannot run the hosted synthetic diagnostic',async()=>{
   const handlers=new Map();let queries=0,reply;
   const pool={query:async()=>{queries++;return {rows:[]};}},client={on:(event,handler)=>handlers.set(event,handler)};
-  await installQuests(client,pool,{guild:g,channel:'channel',avrae:'avrae'});const initialized=queries;
+  const qc={guild:g,channel:'channel',avrae:'avrae'};
+  await installQuests(client,pool,{avrae:'avrae',forGuild:async id=>id===g?qc:null});const initialized=queries;
   const i={isButton:()=>true,customId:'quest:unused:0:race',guildId:g,channelId:'channel',memberPermissions:{has:()=>false},member:{roles:[]},deferReply:async()=>{},editReply:async text=>{reply=text;}};
   await handlers.get('interactionCreate')(i);assert.match(reply.embeds[0].description,/Only staff/);assert.equal(queries,initialized);
+  // A server without quests gets "wrong channel", never the quest flow.
+  await handlers.get('interactionCreate')({...i,guildId:'1566203164464513104'});assert.match(reply.embeds[0].title,/Wrong channel/);assert.equal(queries,initialized);
 });
 test('failed synthetic diagnostics clean up only their own UUID-scoped records',async()=>{
   const calls=[];

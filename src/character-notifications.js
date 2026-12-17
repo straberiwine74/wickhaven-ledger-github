@@ -14,7 +14,7 @@ export class CharacterNotifications{
         await db.query('COMMIT');return 'obsolete';
       }
       const post=(await db.query('SELECT thread_id FROM ledger_test_review_posts WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[this.guildId,n.player_id,n.name_key])).rows[0];
-      const link=post?`https://discord.com/channels/${this.guildId}/${post.thread_id}`:'Open your review thread under #character-submission.';
+      const link=post?`https://discord.com/channels/${this.guildId}/${post.thread_id}`:'Open your character review thread.';
       let status='sent',errorCode=null;
       try{
         const user=await this.client.users.fetch(n.player_id);

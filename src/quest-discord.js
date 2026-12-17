@@ -152,10 +152,14 @@ export function questView(run, knowledge=[]) {
   return payload;
 }
 
+// config.forGuild(guildId) returns that server's quest config
+// ({guild, channel, liveChannel, avrae, guildConfig}), or null where quests are off.
 export async function installQuests(client,pool,config) {
   const store=new QuestStore(pool); await store.init();
   client.on('messageCreate',async message=>{
-    if(message.guildId!==config.guild || !questChannels(config).includes(message.channelId) || message.author.id!==config.avrae || !message.author.bot || message.webhookId) return;
+    if(message.author.id!==config.avrae || !message.author.bot || message.webhookId || !message.guildId) return;
+    const qc=await config.forGuild(message.guildId).catch(()=>null);
+    if(!qc || !questChannels(qc).includes(message.channelId)) return;
     const embed=message.embeds.find(e=>e.title==='Chronicles of Thaleryn Solo Expedition'||e.title==='BTLL departure v1');
     if(!embed) return;
     let stage='export format';
@@ -164,13 +168,13 @@ export async function installQuests(client,pool,config) {
       if(!match) throw new Error('Departure data was truncated or malformed.');
       const s=JSON.parse(match[1]);
       stage='character data and Avrae signature';
-      await verifyExport(s,message,config);
+      await verifyExport(s,message,qc);
       if(s.reconcile) {
         stage='resource reconciliation';
         const run=await store.reconcile(s);
         const supplies=suppliesView(run);await message.reply({...supplies,embeds:[card({title:'✅ Ending resources verified',description:'The fresh Avrae export matches the completed expedition. **You can depart again.**',tone:'success',footer:runFooter(run)}),...supplies.embeds]});return;
       }
-      if(message.channelId!==config.channel&&getQuest(s.quest)?.status!=='live') throw new Error('This quest is still in testing.');
+      if(message.channelId!==qc.channel&&getQuest(s.quest)?.status!=='live') throw new Error('This quest is still in testing.');
       stage='Ledger approval and expedition save';
       const run=await store.open(s);
       stage='confirmation message';
@@ -185,7 +189,8 @@ export async function installQuests(client,pool,config) {
     if(!interaction.isButton() || !interaction.customId.startsWith('quest:')) return;
     try {
       await interaction.deferReply({flags:MessageFlags.Ephemeral});
-      if(interaction.guildId!==config.guild || !questChannels(config).includes(interaction.channelId)) {await interaction.editReply(notice('Wrong channel','Use these expedition buttons in the quest test channel.','neutral'));return;}
+      const qc=interaction.guildId?await config.forGuild(interaction.guildId).catch(()=>null):null;
+      if(!qc || !questChannels(qc).includes(interaction.channelId)) {await interaction.editReply(notice('Wrong channel','Use these expedition buttons in the quest test channel.','neutral'));return;}
       const [,id,revision,action]=interaction.customId.split(':');
       if(!/^\d+$/.test(revision)) throw new Error('Invalid expedition button.');
       if(action==='supplies') {
@@ -193,7 +198,7 @@ export async function installQuests(client,pool,config) {
         await interaction.editReply(suppliesView(run));return;
       }
       if(action==='race') {
-        if(!canReview(interaction,(await config.guildConfig?.get(interaction.guildId).catch(()=>null))?.settings?.staff_roles)) {await interaction.editReply(notice('Staff only','Only staff can run the synthetic click-protection test.','neutral'));return;}
+        if(!canReview(interaction,(await qc.guildConfig?.get(interaction.guildId).catch(()=>null))?.settings?.staff_roles)) {await interaction.editReply(notice('Staff only','Only staff can run the synthetic click-protection test.','neutral'));return;}
         const result=await runClickDiagnostic(pool);
         await interaction.editReply(notice('🧪 Simultaneous-click test passed','Three separate database sessions raced each step. Only synthetic records were used and then removed. No player expedition, supplies, or AP changed.','success',[{name:'Approaches',value:`${result.rolls} roll saved`,inline:true},{name:'Completion',value:`${result.rewards} journal record • ${result.receipts} receipt`,inline:true}]));return;
       }
