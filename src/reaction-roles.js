@@ -1,4 +1,4 @@
-// Opt-in posts (reaction roles), replacing Carl-bot's. Admins attach a role to a message;
+// Opt-in posts (reaction roles). Admins attach a role to a message;
 // reacting gives the role and removing the reaction takes it back. A rule is either for
 // one emoji or for any reaction ('*'). Each server sets its own with /ledger-optin.
 import { PermissionFlagsBits as P } from 'discord.js';
