@@ -74,38 +74,42 @@ test('claims respect the window, minimum and maximum, and can be cancelled', asy
   } finally { await db.close(); }
 });
 
-const footer = d => `Ledger RP XP v1 ${JSON.stringify(d)}`;
+const SIG = 'FffcFhkCllQV99iW0oIgmBW9zBxNwABVAAAAAAAAAAAAAAAAQg==.C73+EIzTHEVdXJppelerSc';
+const footer = d => `LRX1 ${d.code} ${d.xp} ${d.gp} ${d.mult} ${SIG}`;
 const aliasMsg = (data, id = '3333333333333333333') => ({ id, guildId: G, channelId: CH, embeds: [{ footer: { text: footer(data) } }], replies: [], reply(p) { this.replies.push(p); return Promise.resolve(); } });
-const proofFor = d => async () => ({ scope: 'SERVER_ALIAS', user_data: 8, author_id: d.player, channel_id: CH, message_id: d.invocation, timestamp: Date.now() / 1000 });
+const proof = (player = P) => async () => ({ scope: 'SERVER_ALIAS', user_data: 8, author_id: player, channel_id: CH, message_id: '4444444444444444444', timestamp: Date.now() / 1000 });
 
 test('Avrae !ledgerxp results close claims and flag problems', async () => {
   const { db, store } = await setup();
   try {
     await store.adjust({ guildId: G, playerId: P, character: 'Lira Moonclaw', delta: 215, moderatorId: Q, requestId: 'r1', reason: 'seed for test' });
     const c = await store.claim({ guildId: G, playerId: P, time: SUNDAY });
-    const data = { v: 1, code: c.code, base: 215, xp: 215, gp: 43, mult: 1, level: 3, name: 'Lira Moonclaw', player: P, channel: CH, invocation: '4444444444444444444', signature: 'sig' };
+    const data = { code: c.code, xp: 215, gp: 43, mult: 1 };
     assert.equal(parseAliasReply({ embeds: [{ footer: { text: 'Something else' } }] }), null);
+    assert.deepEqual(parseAliasReply(aliasMsg({ ...data, mult: 1.5 })), { code: c.code, xp: 215, gp: 43, mult: 1.5, signature: SIG });
+    assert.equal(parseAliasReply({ embeds: [{ footer: { text: 'LRX1 broken' } }] }).bad, 'invalid');
     const logs = [];
+    const log = p => { logs.push(p); return Promise.resolve(); };
     const msg = aliasMsg(data);
-    const ok = await handleAliasReply(msg, store, p => { logs.push(p); return Promise.resolve(); }, proofFor(data));
+    const ok = await handleAliasReply(msg, store, log, proof());
     assert.equal(ok.ok, true);
     assert.equal(logs[0].embeds[0].title, '🎟️ RP XP applied');
     assert.match(msg.replies[0].embeds[0].description, /0\*\* XP left/);
     // Same code run again from a new message: flagged as reused.
-    const again = await handleAliasReply(aliasMsg({ ...data, invocation: '5555555555555555555' }, '6666666666666666666'), store, p => { logs.push(p); return Promise.resolve(); }, proofFor({ ...data, invocation: '5555555555555555555' }));
-    assert.equal(again.problem, 'reused');
+    assert.equal((await handleAliasReply(aliasMsg(data, '6666666666666666666'), store, log, proof())).problem, 'reused');
     assert.match(logs.at(-1).embeds[0].title, /needs a look/);
     // A personal alias copy (wrong scope) is flagged and changes nothing.
-    const fake = await handleAliasReply(aliasMsg({ ...data, code: 'ZZZZZ' }), store, () => Promise.resolve(), async () => ({ scope: 'PERSONAL_ALIAS', user_data: 8 }));
-    assert.equal(fake.problem, 'unverified');
-    // Unknown code and wrong amount.
-    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: 'ZZZZZ' }), store, () => Promise.resolve(), proofFor(data))).problem, 'unknown');
+    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: 'ZZZZZ' }), store, () => Promise.resolve(), async () => ({ scope: 'PERSONAL_ALIAS', user_data: 8 }))).problem, 'unverified');
+    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: 'ZZZZZ' }), store, () => Promise.resolve(), proof())).problem, 'unknown');
     await store.adjust({ guildId: G, playerId: P, character: 'Aura', delta: 300, moderatorId: Q, requestId: 'r3', reason: 'seed for test' });
     const c2 = await store.claim({ guildId: G, playerId: P, character: 'Aura', time: SUNDAY });
-    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: c2.code, base: 999 }), store, () => Promise.resolve(), proofFor(data))).problem, 'amount');
+    // Someone else running another player's code, and an XP total that doesn't match the claim.
+    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: c2.code, xp: 300 }), store, () => Promise.resolve(), proof(Q))).problem, 'wrong-player');
+    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: c2.code, xp: 999 }), store, () => Promise.resolve(), proof())).problem, 'amount');
+    // Level multiplier: 300 base x2 = 600.
     // Avrae's check being down still closes a matching claim, marked unverified.
     const down = async () => { throw Object.assign(new Error('down'), { unavailable: true }); };
-    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: c2.code, base: 300 }), store, () => Promise.resolve(), down)).ok, true);
+    assert.equal((await handleAliasReply(aliasMsg({ ...data, code: c2.code, xp: 600, gp: 120, mult: 2 }), store, () => Promise.resolve(), down)).ok, true);
   } finally { await db.close(); }
 });
 

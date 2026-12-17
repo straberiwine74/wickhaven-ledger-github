@@ -27,28 +27,34 @@ for k, v in table.items():
     if int(k) <= lvl and int(k) >= best:
         best = int(k)
         mult = v
-xp = floor(base * mult)
-gp = floor(xp * gold_pct)
+# Avrae's set_cvar also overwrites any variable with the cvar's name, so keep
+# working values in names a cvar won't use.
+gain = floor(base * mult)
+gold = floor(gain * gold_pct)
 used = load_json(c.get_cvar("ledgerxp_codes", "[]"))
 if code in used:
     err("Claim " + code + " was already applied to " + c.name + ". Nothing was added.")
-before = int(float(c.get_cvar(xp_cvar, "0") or "0"))
-after = before + xp
-c.set_cvar(xp_cvar, str(after))
-if gp > 0:
-    c.coinpurse.modify_coins(gp=gp)
+old_total = int(float(c.get_cvar(xp_cvar, "0") or "0"))
+new_total = old_total + gain
+c.set_cvar(xp_cvar, str(new_total))
+if gold > 0:
+    c.coinpurse.modify_coins(gp=gold)
 used = (used + [code])[-50:]
 c.set_cvar("ledgerxp_codes", dump_json(used))
 need = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000]
-ready = lvl < 20 and after >= need[lvl]
-data = {"v": 1, "code": code, "base": base, "xp": xp, "gp": gp, "mult": mult, "level": lvl, "name": c.name, "player": str(ctx.author.id), "channel": str(ctx.channel.id), "invocation": str(ctx.message_id), "signature": signature(8)}
-title = c.name + " claims RP XP"
-desc = "**" + str(xp) + " XP** and **" + str(gp) + " gp** added." + ("\n🎉 That's enough XP for level " + str(lvl + 1) + "! Level up on D&D Beyond, then run `!update`." if ready else "")
+ready = lvl < 20 and new_total >= need[lvl]
+footer = '"LRX1 ' + code + ' ' + str(gain) + ' ' + str(gold) + ' ' + str(mult) + ' ' + signature(8) + '"'
+nm = c.name.replace('"', "'")
+title = '"' + nm + ' claims RP XP"'
+desc = '"' + ("**" + str(gain) + " XP** and **" + str(gold) + " gp** added." + ("\nThat's enough XP for level " + str(lvl + 1) + "! Level up on D&D Beyond, then run `!update`." if ready else "")) + '"'
+f1 = '"Base XP|' + str(base) + '|inline"'
+f2 = '"Multiplier|x' + str(mult) + ' (level ' + str(lvl) + ')|inline"'
+f3 = '"XP|' + str(old_total) + ' to ' + str(new_total) + '|inline"'
 </drac2>
--title {{dump_json(title)}}
--desc {{dump_json(desc).replace("\\n", "\n")}}
--f {{dump_json("Base XP|" + str(base) + "|inline")}}
--f {{dump_json("Multiplier|×" + str(mult) + " (level " + str(lvl) + ")|inline")}}
--f {{dump_json("XP|" + str(before) + " → " + str(after) + "|inline")}}
+-title {{title}}
+-desc {{desc}}
+-f {{f1}}
+-f {{f2}}
+-f {{f3}}
 -color "#3C9C63"
--footer {{dump_json("Ledger RP XP v1 " + dump_json(data))}}
+-footer {{footer}}

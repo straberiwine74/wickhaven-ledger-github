@@ -146,19 +146,20 @@ export class RpxpStore {
     });
   }
 
-  // Closes a claim from Avrae's !ledgerxp reply. Returns { ok } or { problem }.
-  async applied({ guildId, code, playerId, base, finalXp, gold, characterName, messageId, verified }) {
+  // Closes a claim from Avrae's !ledgerxp reply. playerId is the signed player
+  // (null when Avrae's check was unavailable). Returns { ok } or { problem }.
+  async applied({ guildId, code, playerId, finalXp, gold, mult, messageId, verified }) {
     return tx(this.pool, async db => {
       const c = (await db.query('SELECT * FROM ledger_rpxp_claims WHERE guild_id=$1 AND code=$2 FOR UPDATE', [guildId, code])).rows[0];
       if (!c) return { problem: 'unknown' };
-      const claim = { code: c.code, playerId: c.player_id, name: c.character_name, amount: c.amount, status: c.status, avraeMessage: c.avrae_message };
-      if (c.player_id !== playerId) return { problem: 'wrong-player', claim };
+      const claim = { code: c.code, playerId: c.player_id, name: c.character_name, amount: c.amount, status: c.status };
+      if (playerId && c.player_id !== playerId) return { problem: 'wrong-player', claim };
       if (c.status === 'applied') return { problem: c.avrae_message === messageId ? 'duplicate' : 'reused', claim };
       if (c.status === 'cancelled') return { problem: 'cancelled', claim };
-      if (c.amount !== base) return { problem: 'amount', claim };
-      await db.query(`UPDATE ledger_rpxp_claims SET status='applied', settled_at=now(), avrae_message=$3, avrae_character=$4, final_xp=$5, gold=$6, verified=$7 WHERE guild_id=$1 AND code=$2`,
-        [guildId, code, messageId, String(characterName ?? '').slice(0, 80), finalXp, gold, verified]);
-      const left = (await db.query('SELECT banked FROM ledger_rpxp_bank WHERE guild_id=$1 AND player_id=$2 AND character_key=$3', [guildId, playerId, c.character_key])).rows[0];
+      if (!(mult > 0) || Math.floor(c.amount * mult) !== finalXp) return { problem: 'amount', claim };
+      await db.query(`UPDATE ledger_rpxp_claims SET status='applied', settled_at=now(), avrae_message=$3, final_xp=$4, gold=$5, verified=$6 WHERE guild_id=$1 AND code=$2`,
+        [guildId, code, messageId, finalXp, gold, verified]);
+      const left = (await db.query('SELECT banked FROM ledger_rpxp_bank WHERE guild_id=$1 AND player_id=$2 AND character_key=$3', [guildId, c.player_id, c.character_key])).rows[0];
       return { ok: true, claim, remaining: num(left?.banked) };
     });
   }
@@ -259,20 +260,21 @@ export async function rpxpAutocomplete(interaction, store) {
 }
 
 // ---- Avrae !ledgerxp replies ----
-export const ALIAS_FOOTER = /^Ledger RP XP v1 (\{.*\})$/s;
-const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-// Reads the data block from a !ledgerxp embed footer. Returns null if it isn't one.
+// The alias ends its embed with one short footer line:
+//   LRX1 <claim code> <XP added> <gold> <multiplier> <Avrae signature>
+// The signature carries the player, channel, command message and time, so nothing else is needed.
+export const ALIAS_FOOTER = /^LRX1 ([A-Z2-9]{5}) (\d{1,9}) (\d{1,9}) (\d{1,4}(?:\.\d{1,4})?) (\S{20,300})$/;
+// Reads the footer of a !ledgerxp embed. Returns null if the message isn't one.
 export function parseAliasReply(msg) {
-  const embed = msg.embeds?.find(e => ALIAS_FOOTER.test(e.footer?.text ?? ''));
-  if (!embed) return null;
-  let d;
-  try { d = JSON.parse(embed.footer.text.match(ALIAS_FOOTER)[1].replace(/"(player|channel|invocation)"\s*:\s*(\d+)/g, '"$1":"$2"')); } catch { return { bad: 'unreadable' }; }
-  if (d?.v !== 1 || !CODE.test(d.code ?? '') || !int(d.base, 1, 10000000) || !int(d.xp, 0, 100000000) || !int(d.gp, 0, 100000000) || !/^\d{17,20}$/.test(d.player ?? '') || typeof d.signature !== 'string') return { bad: 'invalid' };
-  return { code: d.code, base: d.base, xp: d.xp, gp: d.gp, mult: d.mult, level: d.level, name: String(d.name ?? '').slice(0, 80), player: d.player, channel: String(d.channel ?? ''), invocation: String(d.invocation ?? ''), signature: d.signature };
+  const text = msg.embeds?.map(e => e.footer?.text ?? '').find(t => t.startsWith('LRX1 '));
+  if (text === undefined) return null;
+  const m = ALIAS_FOOTER.exec(text.trim());
+  if (!m) return { bad: 'invalid' };
+  return { code: m[1], xp: Number(m[2]), gp: Number(m[3]), mult: Number(m[4]), signature: m[5] };
 }
 export const ALIAS_MARKER = 8;
-// Checks Avrae's signature: a server alias (or workshop alias), our marker, same player,
-// channel and message, made in the last 5 minutes. Throws with a reason.
+// Checks Avrae's signature: a server alias (or workshop alias), our marker, the channel the
+// result is in, made in the last 5 minutes. Returns the signing player. Throws with a reason.
 export async function verifyAliasReply(d, msg, verify = async signature => {
   const response = await fetch('https://api.avrae.io/bot/signature/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signature }), signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw Object.assign(new Error('Avrae signature verification unavailable.'), { unavailable: true });
@@ -282,12 +284,11 @@ export async function verifyAliasReply(d, msg, verify = async signature => {
   const fail = reason => { throw new Error(reason); };
   if (!['SERVER_ALIAS', 'WORKSHOP_ALIAS'].includes(proof.scope)) fail('not run from the server\u2019s !ledgerxp alias');
   if (proof.user_data !== ALIAS_MARKER) fail('wrong alias marker');
-  if (String(proof.author_id) !== d.player) fail('signed player doesn\u2019t match');
-  if (String(proof.channel_id) !== msg.channelId || d.channel !== msg.channelId) fail('signed channel doesn\u2019t match');
-  if (String(proof.message_id) !== d.invocation) fail('signed command doesn\u2019t match');
+  if (String(proof.channel_id) !== msg.channelId) fail('signed channel doesn\u2019t match');
+  if (!/^\d{17,20}$/.test(String(proof.author_id ?? ''))) fail('no signed player');
   const age = Date.now() / 1000 - proof.timestamp;
   if (!Number.isFinite(age) || age < -5 || age > 300) fail('signature expired');
-  return true;
+  return String(proof.author_id);
 }
 
 const PROBLEM = {
@@ -295,7 +296,7 @@ const PROBLEM = {
   'wrong-player': 'That claim belongs to a different player.',
   reused: 'That claim was already applied once.',
   cancelled: 'That claim was cancelled, and its XP went back to the bank.',
-  amount: 'The XP amount doesn\u2019t match the claim.',
+  amount: 'The XP added doesn\u2019t match the claim.',
   unverified: 'Avrae couldn\u2019t confirm this came from the server\u2019s !ledgerxp alias'
 };
 // Handles one Avrae message. report(payload) posts to the staff log.
@@ -303,19 +304,20 @@ export async function handleAliasReply(msg, store, report, verify) {
   const d = parseAliasReply(msg);
   if (!d) return null;
   const link = `https://discord.com/channels/${msg.guildId}/${msg.channelId}/${msg.id}`;
-  const flag = (why, extra = []) => report(message(card({ title: '⚠️ RP XP needs a look', description: `${d.player ? `<@${d.player}> • ` : ''}[Avrae result](${link})\n${why}\nAvrae may already have added this XP and gold. Check the character and correct it if needed.`, tone: 'warning', fields: extra }))).catch(() => {});
+  const flag = (why, player, extra = []) => report(message(card({ title: '⚠️ RP XP needs a look', description: `${player ? `<@${player}> • ` : ''}[Avrae result](${link})\n${why}\nAvrae may already have added this XP and gold. Check the character and correct it if needed.`, tone: 'warning', fields: extra }))).catch(() => {});
   if (d.bad) { await flag('The !ledgerxp result couldn\u2019t be read.'); return { problem: d.bad }; }
-  let verified = true;
-  try { await verifyAliasReply(d, msg, verify); }
+  const claimField = { name: 'Claim', value: `\`${d.code}\` • ${fmt(d.xp)} XP, ${fmt(d.gp)} gp`, inline: true };
+  let player = null, verified = true;
+  try { player = await verifyAliasReply(d, msg, verify); }
   catch (e) {
-    if (!e.unavailable) { await flag(`${PROBLEM.unverified}: ${e.message}.`, [{ name: 'Claim', value: `\`${d.code}\` • ${d.base} base XP`, inline: true }]); return { problem: 'unverified' }; }
-    verified = false; // Avrae's check is down: accept, but mark it.
+    if (!e.unavailable) { await flag(`${PROBLEM.unverified}: ${e.message}.`, null, [claimField]); return { problem: 'unverified' }; }
+    verified = false; // Avrae's check is down: accept for the claim's own player, but mark it.
   }
-  const r = await store.applied({ guildId: msg.guildId, code: d.code, playerId: d.player, base: d.base, finalXp: d.xp, gold: d.gp, characterName: d.name, messageId: msg.id, verified });
-  const facts = [{ name: 'Character', value: clean(d.name) || '—', inline: true }, { name: 'XP added', value: `${fmt(d.base)} × ${d.mult} = **${fmt(d.xp)}**`, inline: true }, { name: 'Gold', value: `${fmt(d.gp)} gp`, inline: true }];
+  const r = await store.applied({ guildId: msg.guildId, code: d.code, playerId: player, finalXp: d.xp, gold: d.gp, mult: d.mult, messageId: msg.id, verified });
   if (r.problem === 'duplicate') return r;
-  if (r.problem) { await flag(PROBLEM[r.problem], [{ name: 'Claim', value: `\`${d.code}\` • ${d.base} base XP${r.claim ? ` (claim was ${r.claim.amount} for ${clean(r.claim.name)}, <@${r.claim.playerId}>)` : ''}`, inline: false }, ...facts]); return r; }
-  await report(message(card({ title: '🎟️ RP XP applied', description: `<@${d.player}> • [Avrae result](${link})${verified ? '' : '\n⚠️ Avrae\u2019s signature check was unavailable, so this wasn\u2019t verified.'}`, tone: 'success', fields: [{ name: 'Claim', value: `\`${d.code}\` • ${clean(r.claim.name)}`, inline: true }, ...facts] }))).catch(() => {});
+  const facts = [{ name: 'XP added', value: `${r.claim ? fmt(r.claim.amount) : '?'} × ${d.mult} = **${fmt(d.xp)}**`, inline: true }, { name: 'Gold', value: `${fmt(d.gp)} gp`, inline: true }];
+  if (r.problem) { await flag(PROBLEM[r.problem], player, [{ name: 'Claim', value: `\`${d.code}\`${r.claim ? ` (${fmt(r.claim.amount)} base XP for ${clean(r.claim.name)}, <@${r.claim.playerId}>)` : ''}` }, ...facts]); return r; }
+  await report(message(card({ title: '🎟️ RP XP applied', description: `<@${r.claim.playerId}> • [Avrae result](${link})${verified ? '' : '\n⚠️ Avrae\u2019s signature check was unavailable, so this wasn\u2019t verified.'}`, tone: 'success', fields: [{ name: 'Claim', value: `\`${d.code}\` • ${clean(r.claim.name)}`, inline: true }, ...facts] }))).catch(() => {});
   await msg.reply(message(card({ title: '✅ Claim confirmed', description: `**${clean(r.claim.name)}** has **${fmt(r.remaining)}** XP left in the bank.`, tone: 'success' }))).catch(() => {});
   return r;
 }
