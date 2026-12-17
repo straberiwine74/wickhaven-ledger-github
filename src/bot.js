@@ -16,6 +16,7 @@ import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
 import { setupCommand, handleSetup } from './setup-command.js';
+import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
 
 // Bot-wide .env values. Everything server-specific lives in each server's settings.
@@ -44,6 +45,8 @@ try {
   await guildConfig.init();
   ledger.rpxp = new RpxpStore(pool);
   await ledger.rpxp.init();
+  ledger.optin = new OptinStore(pool);
+  await ledger.optin.init();
   for (const sql of [...respecSchema, ...questFeedbackSchema, ...birthdaySchema]) await pool.query(sql);
   if (DISCORD_GUILD_ID) {
     const r = await importFromEnv(pool, DISCORD_GUILD_ID);
@@ -53,8 +56,8 @@ try {
 } catch (e) { console.error(`Cannot initialize the database. Check DATABASE_URL and database access. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); await pool.end(); process.exit(1); }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
-  partials: [Partials.Message, Partials.Channel],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMessageReactions],
+  partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User, Partials.GuildMember],
   allowedMentions: { parse: [] }
 });
 
@@ -343,6 +346,13 @@ client.on(Events.MessageCreate, async message => {
     }
   } catch { console.error('Diagnostic message could not be sent; check channel permissions.'); }
 });
+// Opt-in posts: reacting gives the role, removing the reaction takes it back (live servers only).
+for (const [event, added] of [[Events.MessageReactionAdd, true], [Events.MessageReactionRemove, false]])
+  client.on(event, (reaction, user) => {
+    const guildId = reaction.message?.guildId;
+    if (!guildId || !server(guildId)?.live.live) return;
+    handleReaction(reaction, user, added, ledger.optin, p => report(guildId, p)).catch(e => console.error(`Opt-in reaction could not be handled: ${e?.code ?? ''} ${e?.message ?? ''}`));
+  });
 client.on(Events.MessageDelete, async message => {
   if (!recent.has(message.id)) return;
   recent.delete(message.id);

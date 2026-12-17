@@ -86,6 +86,15 @@
 </ol></div>
 <p>Each <code>!ledgerxp</code> result goes to your staff log as <strong>🎟️ RP XP applied</strong>. Anything that doesn't match an open claim (wrong code, wrong amount, used twice, or run from a personal copy of the alias) shows up as <strong>⚠️ RP XP needs a look</strong>, with a link to the Avrae message so staff can fix the character. Use <code>/ledger-xp-adjust</code> to correct a bank.</p>
 
+<h2>Opt-in posts</h2>
+<p>An opt-in post gives a role to anyone who reacts to it, and takes the role back when they remove their reaction. It replaces Carl-bot's reaction roles. Each server sets up its own.</p>
+<div class="steps"><ol>
+<li><div><h4>New post</h4><p>Run <code>/ledger-optin post channel: role: text: emoji:</code>. The Ledger posts your text and adds the emoji. Leave <code>emoji</code> blank to accept <strong>any</strong> reaction. Use <code>\n</code> in the text for a new line.</p></div></li>
+<li><div><h4>Existing post</h4><p><code>/ledger-optin add message: role: emoji:</code> with the message's link (right-click → Copy Message Link). Run it again on the same message with a different emoji and role, for example 🔞 for NSFW and ⛔ for ERP.</p></div></li>
+<li><div><h4>Check or remove</h4><p><code>/ledger-optin list</code> shows every opt-in post. <code>/ledger-optin remove message: emoji:</code> stops one emoji, or every rule on the message if <code>emoji</code> is blank.</p></div></li>
+</ol></div>
+<p>The Ledger needs <strong>Manage Roles</strong>, its role placed <strong>above</strong> the roles it gives, and <strong>Add Reactions</strong> in the channel. Roles with staff powers (Administrator, Manage Server, Manage Roles, Ban, Kick and similar) can't be used. Every opt-in and opt-out is recorded and posted to the staff log as <strong>📌 Opted in</strong> or <strong>📌 Opted out</strong>.</p>
+
 <h2>After you go live</h2>
 <h3>Let your staff use the staff commands</h3>
 <p>Discord shows the Ledger's staff slash commands to Administrators only at first. To give your staff roles access, go to <strong>Server Settings → Integrations → the Ledger</strong> and allow their roles on each staff command. Review buttons already work for anyone in your staff roles.</p>
@@ -102,6 +111,7 @@
 <tr><td><code>/ledger-adjust</code>, <code>/ledger-audit</code></td><td>Staff</td><td>Add or remove AP (−4 to +4, or credit words from a held post) with a reason, and see past fixes.</td></tr>
 <tr><td><code>/ledger-xp-adjust</code></td><td>Staff</td><td>Add or remove a character's banked RP XP with a reason.</td></tr>
 <tr><td><code>/ledger-slots</code></td><td>Staff</td><td>Grant or remove bonus character slots (−2 to +2).</td></tr>
+<tr><td><code>/ledger-optin</code></td><td>Admins</td><td>Opt-in posts that give a role for reacting (post, add, remove, list).</td></tr>
 <tr><td><code>/ledger-setup</code></td><td>Admins</td><td>Everything on this page.</td></tr>
 </tbody></table></div>
 <p>A command missing? Press <strong>Ctrl+R</strong> to refresh Discord. New commands can take a minute to appear.</p>
