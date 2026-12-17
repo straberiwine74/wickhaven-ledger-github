@@ -1,0 +1,867 @@
+diff --git a/src/bot.js b/src/bot.js
+index 7b4f945..3cbff17 100644
+--- a/src/bot.js
++++ b/src/bot.js
+@@ -7,177 +7,249 @@ import { commands, handleCommand } from './commands.js';
+ import { UserError } from './admin.js';
+ import { ReviewPosts, missingReviewPermissions } from './review-posts.js';
+ import { reviewInteraction } from './review-interactions.js';
+-import { Respecs, respecInteraction } from './respecs.js';
++import { Respecs, respecInteraction, respecSchema } from './respecs.js';
+ import { CharacterNotifications } from './character-notifications.js';
+ import { installQuests } from './quest-discord.js';
+-import { QuestFeedback, questFeedbackCommand } from './quest-feedback.js';
+-import { Birthdays, birthdayCommandFor } from './birthdays.js';
++import { QuestFeedback, questFeedbackCommand, questFeedbackSchema } from './quest-feedback.js';
++import { Birthdays, birthdayCommandFor, birthdaySchema } from './birthdays.js';
+ import { card, message as payload, notice } from './ui.js';
+ import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
+ import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
++import { setupCommand, handleSetup } from './setup-command.js';
+ 
++// Bot-wide .env values. Everything server-specific lives in each server's settings.
++// DISCORD_GUILD_ID (optional): the original server; its old .env values were imported
++// once, and it is the default quest server.
++// QUEST_GUILD_IDS (optional, owner-only): comma list of servers where solo quests run.
++// Defaults to DISCORD_GUILD_ID. Server admins can't change it.
+ const { DISCORD_TOKEN, DISCORD_GUILD_ID } = process.env;
+-if (!DISCORD_TOKEN || !/^\d{17,20}$/.test(DISCORD_GUILD_ID ?? '') || !process.env.DATABASE_URL) {
+-  console.error('Configure DISCORD_TOKEN, DISCORD_GUILD_ID and DATABASE_URL.');
++if (!DISCORD_TOKEN || !process.env.DATABASE_URL) {
++  console.error('Configure DISCORD_TOKEN and DATABASE_URL.');
+   process.exit(1);
+ }
++const snowflakes = v => String(v ?? '').split(',').map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
++const questGuilds = new Set(snowflakes(process.env.QUEST_GUILD_IDS ?? DISCORD_GUILD_ID));
++const questsOn = guildId => questGuilds.has(guildId);
++const AVRAE = /^\d{17,20}$/.test(process.env.AVRAE_BOT_ID ?? '') ? process.env.AVRAE_BOT_ID : null;
++const QUEST_COMMANDS = new Set(['ledger-quests', 'ledger-journal']);
++
+ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 15000 });
+ pool.on('error', () => console.error('Database connection error; no credentials logged.'));
+ // Only players with an approved character earn AP or register brackets.
+ const ledger = new TestLedger(pool, { requireApproval: true });
+-try { await ledger.init(); } catch { console.error('Cannot initialize the ledger. Check DATABASE_URL and database access.'); await pool.end(); process.exit(1); }
+-// Per-server settings (multi-server). Step 1 copied this server's .env values in
+-// once; every server-specific channel, role and the server's mode (off/live) are
+-// read from here.
+ const guildConfig = new GuildConfigStore(pool);
+ try {
++  await ledger.init();
+   await guildConfig.init();
+-  const r = await importFromEnv(pool, DISCORD_GUILD_ID);
+-  if (r.imported) console.log(`Server settings imported from .env (mode ${r.mode}): ${r.keys.length} settings.${r.skipped.length ? ` Skipped invalid: ${r.skipped.map(s => `${SETTING[s.key].label} (${s.source})`).join(', ')}.` : ''}`);
++  for (const sql of [...respecSchema, ...questFeedbackSchema, ...birthdaySchema]) await pool.query(sql);
++  if (DISCORD_GUILD_ID) {
++    const r = await importFromEnv(pool, DISCORD_GUILD_ID);
++    if (r.imported) console.log(`Server settings imported from .env (mode ${r.mode}): ${r.keys.length} settings.${r.skipped.length ? ` Skipped invalid: ${r.skipped.map(x => `${SETTING[x.key].label} (${x.source})`).join(', ')}.` : ''}`);
++  }
+   ledger.guildConfig = guildConfig;
+-} catch (e) { console.error(`Server settings could not initialize. Check DATABASE_URL and database access. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); await pool.end(); process.exit(1); }
+-// Read once at startup for now; Step 4 makes these per server and live.
+-const serverConfig = await guildConfig.get(DISCORD_GUILD_ID);
+-const settings = serverConfig.settings;
+-// live.live is true when this server's mode is live. Off: the Ledger ignores the server.
+-const live = liveConfig(settings, serverConfig.mode);
++} catch (e) { console.error(`Cannot initialize the database. Check DATABASE_URL and database access. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); await pool.end(); process.exit(1); }
++
+ const client = new Client({
+   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+   partials: [Partials.Message, Partials.Channel],
+   allowedMentions: { parse: [] }
+ });
+-if (live.live) {
+-  if (!/^\d{17,20}$/.test(process.env.AVRAE_BOT_ID??'') || !/^\d{17,20}$/.test(process.env.QUEST_TEST_CHANNEL_ID??'')) {
+-    console.error('Quests require AVRAE_BOT_ID and QUEST_TEST_CHANNEL_ID.'); process.exit(1);
++
++// ---- Per-server runtime (multi-server Step 4) ----
++// Each server gets its own review posts, respecs, notifications, birthdays, quest
++// feedback and staff log, built from its settings. /ledger-setup rebuilds it.
++// rt.ledger shares the database ledger but carries that server's objects.
++const servers = new Map();
++const server = guildId => servers.get(guildId);
++async function buildServer(guildId) {
++  const config = await guildConfig.get(guildId);
++  const s = config.settings;
++  const rt = { guildId, config, settings: s, live: liveConfig(s, config.mode) };
++  const view = Object.create(ledger);
++  view.reviewPosts = null; view.respecs = null;
++  if (s.review_channel && s.review_ping_role) {
++    view.reviewPosts = new ReviewPosts(pool, client, guildId, s.review_channel, s.review_ping_role);
++    view.respecs = new Respecs(pool, client, { guildId, channelId: s.review_channel, roleId: s.review_ping_role });
+   }
+-  // QUEST_CHANNEL_ID (optional): player departures channel for quests marked live.
+-  const liveChannel = /^\d{17,20}$/.test(process.env.QUEST_CHANNEL_ID ?? '') ? process.env.QUEST_CHANNEL_ID : null;
+-  await installQuests(client,pool,{guild:DISCORD_GUILD_ID,channel:process.env.QUEST_TEST_CHANNEL_ID,liveChannel,avrae:process.env.AVRAE_BOT_ID,guildConfig});
++  view.notifications = new CharacterNotifications(pool, client, guildId);
++  view.staffNotice = async p => { if (!rt.live.log) throw new Error('No staff channel configured.'); await report(guildId, p); };
++  rt.ledger = view;
++  rt.questFeedback = s.quest_feedback_forum ? new QuestFeedback(pool, client, { guildId, forumId: s.quest_feedback_forum, logId: s.quest_feedback_log }) : null;
++  rt.birthdays = s.birthday_channel ? new Birthdays(pool, client, { guildId, channelId: s.birthday_channel, roleId: s.birthday_role, displayName: s.display_name }) : null;
++  servers.set(guildId, rt);
++  return rt;
+ }
+-if(settings.review_channel&&settings.review_ping_role){
+-  ledger.reviewPosts=new ReviewPosts(pool,client,DISCORD_GUILD_ID,settings.review_channel,settings.review_ping_role);
+-  ledger.respecs=new Respecs(pool,client,{guildId:DISCORD_GUILD_ID,channelId:settings.review_channel,roleId:settings.review_ping_role});
+-  try{await ledger.respecs.init();}catch{console.error('Respec requests could not initialize; /ledger-character respec is off.');ledger.respecs=null;}
++// Off servers only get /ledger-setup. Live servers get everything their settings turn on;
++// quest commands only where quests are allowed.
++function commandsFor(guild, rt) {
++  const quests = questsOn(guild.id), list = [setupCommand({ quests })];
++  if (rt.config.mode === 'live') {
++    list.push(...commands.filter(c => quests || !QUEST_COMMANDS.has(c.name)));
++    if (rt.questFeedback) list.push(questFeedbackCommand);
++    if (rt.birthdays) list.push(birthdayCommandFor(rt.settings.display_name || guild.name));
++  }
++  return list;
+ }
+-ledger.notifications=new CharacterNotifications(pool,client,DISCORD_GUILD_ID);
+-let publishing=false;
+-async function publishPending(){
+-  if(publishing||!ledger?.reviewPosts||!client.isReady())return;
+-  publishing=true;
+-  try{await ledger.reviewPosts.retryPending();await ledger.notifications?.retryPending();}catch(e){console.error(`Character-review publishing could not complete. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`);}finally{publishing=false;}
++const registered = new Map();
++async function registerCommands(guild, rt) {
++  const list = commandsFor(guild, rt), signature = JSON.stringify(list);
++  if (registered.get(guild.id) === signature) return; // only when the set changes (Discord limits re-registering)
++  await guild.commands.set(list);
++  registered.set(guild.id, signature);
+ }
+-const publicationTimer=setInterval(()=>{void publishPending();},1800000);
+-// Pay quest AP held at the daily cap once a new UTC day has room.
+-const settleTimer=setInterval(()=>{if(live.live)ledger.settle(DISCORD_GUILD_ID).catch(()=>console.error('Held AP could not be settled; it stays held.'));},3600000);
+-const recent = new Map();
+-const tracker = new ProxyTracker();
+-const bracketLookups = new Set();
+-const timers = new Set();
+-const ownerCache = new Map();
+-async function trustedProxy(message) {
+-  const expected = process.env.TUPPERBOX_BOT_ID;
+-  if (!/^\d{17,20}$/.test(expected ?? '')) return { trusted: false, detail: 'TUPPERBOX_BOT_ID is missing or invalid in the running deployment.' };
+-  let cached = ownerCache.get(message.webhookId);
+-  if (!cached || cached.expires < Date.now()) {
+-    const hook = await message.fetchWebhook();
+-    cached = { ownerId: hook.owner?.id, expires: Date.now() + 60000 };
+-    ownerCache.set(message.webhookId, cached);
++async function logServer(guild, rt) {
++  const s = rt.settings;
++  console.log(`── ${guild.name} (${guild.id}) • ${rt.live.live ? 'LIVE' : 'OFF'}${questsOn(guild.id) ? ' • quests on' : ''} ──`);
++  if (!rt.live.live) { console.log('Off: ignored until an admin runs /ledger-setup mode live.'); return; }
++  const roleLine = async (label, id) => { const r = id ? await guild.roles.fetch(id).catch(() => null) : null; console.log(`${label}: ${r ? `${r.name} (${id})` : `NOT FOUND (${id || 'unset'})`}.`); };
++  await roleLine('Moderator role for reviews', s.review_ping_role);
++  for (const id of s.staff_roles ?? []) await roleLine('Staff role', id);
++  const channels = [['Character review channel', 'review_channel'], ['AP log', 'log_channel'], ['Hunting channel', 'hunting_channel'], ['Mining channel', 'mining_channel'],
++    ...(questsOn(guild.id) ? [['Quest channel', 'quest_channel'], ['Quest test channel', 'quest_test_channel']] : []),
++    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel']];
++  for (const [label, key] of channels) {
++    const id = s[key];
++    if (!id) { console.log(`${label}: not set (${SETTING[key].label} setting).`); continue; }
++    const ch = await client.channels.fetch(id).catch(e => ({ error: e.code ?? 'unknown' }));
++    if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check the ${SETTING[key].label} setting and the Ledger's View Channel permission.`); continue; }
++    const extra = key === 'review_channel' ? missingReviewPermissions(ch, client.user) : [];
++    console.log(`${label}: #${ch.name} (${id})${extra.length ? ` MISSING ${extra.join(', ')}` : ''}.`);
+   }
+-  return { trusted: cached.ownerId === expected, detail: `Expected creator ID: ${expected}; actual creator ID: ${cached.ownerId ?? 'not supplied by Discord'}.` };
++  console.log(`No-AP channels and categories: ${rt.live.excluded.size}.`);
++  if (s.birthday_role) await roleLine('Birthday role', s.birthday_role);
++  console.log(`Display name: ${s.display_name || `${guild.name} (Discord server name)`}.`);
+ }
+-// Live: every in-character channel not excluded in the No-AP setting. Off: nothing.
+-function isTracked(message) { return live.live && earnsWritingAP(message, live, DISCORD_GUILD_ID); }
+-const link = (channelId, messageId) => `https://discord.com/channels/${DISCORD_GUILD_ID}/${channelId}/${messageId}`;
+-async function report(payload) {
+-  const target = live.log;
+-  if (!target) return;
+-  const channel = await client.channels.fetch(target);
+-  if (channel?.isTextBased()) await channel.send(typeof payload === 'string' ? notice(null, payload, 'neutral') : payload);
++const welcomeCard = () => notice('📒 Thanks for adding the Wickhaven Ledger', 'The Ledger is **off** until it\u2019s set up. An administrator (or anyone with Manage Server) can run `/ledger-setup view` to see what to set, then `/ledger-setup mode live` to turn it on.', 'info');
++async function startServer(guild, { log = false, joined = false } = {}) {
++  try {
++    await guildConfig.ensure(guild.id);
++    const rt = await buildServer(guild.id);
++    await registerCommands(guild, rt);
++    if (log) await logServer(guild, rt);
++    if (rt.live.live) await report(guild.id, notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${rt.live.hunting || rt.live.mining ? '' : '\nHunting/mining AP is off: set the Hunting and Mining channels with `/ledger-setup channel`.'}`, 'success')).catch(() => console.error(`Startup notice could not be posted in ${guild.name}; check the staff log channel permissions.`));
++    if (joined) await guild.systemChannel?.send(welcomeCard()).catch(() => console.log(`Welcome message could not be posted in ${guild.name}; no system channel access.`));
++  } catch (e) { console.error(`Server ${guild.name} (${guild.id}) could not start. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); }
+ }
+-// /quest feedback: Quest feedback forum and Quest feedback audit channel settings.
+-let questFeedback = null;
+-if (pool && settings.quest_feedback_forum) {
+-  questFeedback = new QuestFeedback(pool, client, { guildId: DISCORD_GUILD_ID, forumId: settings.quest_feedback_forum, logId: settings.quest_feedback_log });
+-  try { await questFeedback.init(); } catch { console.error('Quest feedback could not initialize; /quest is off.'); questFeedback = null; }
++// After a /ledger-setup change: rebuild that server and update its commands.
++async function refreshServer(guildId) {
++  const rt = await buildServer(guildId);
++  const guild = client.guilds.cache.get(guildId);
++  if (guild) await registerCommands(guild, rt).catch(e => console.error(`Commands could not be updated in ${guild.name}. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`));
+ }
+-// /birthday shout-outs: Birthday channel (off without it), Birthday role, Display name settings.
+-let birthdays = null;
+-if (pool && settings.birthday_channel) {
+-  birthdays = new Birthdays(pool, client, { guildId: DISCORD_GUILD_ID, channelId: settings.birthday_channel, roleId: settings.birthday_role, displayName: settings.display_name });
+-  try { await birthdays.init(); } catch { console.error('Birthdays could not initialize; /birthday is off.'); birthdays = null; }
++
++// ---- Quests (multi-server Step 6): only servers in QUEST_GUILD_IDS that are live ----
++if (questGuilds.size) {
++  if (!AVRAE) console.error('Quests are off: set AVRAE_BOT_ID.');
++  else await installQuests(client, pool, { avrae: AVRAE, forGuild: async guildId => {
++    if (!questsOn(guildId)) return null;
++    const rt = server(guildId);
++    if (!rt?.live.live || !rt.settings.quest_test_channel) return null;
++    return { guild: guildId, channel: rt.settings.quest_test_channel, liveChannel: rt.settings.quest_channel ?? null, avrae: AVRAE, guildConfig };
++  } });
+ }
+-const birthdayTimer = setInterval(() => { if (birthdays && client.isReady()) birthdays.run().catch(e => console.error(`Birthday check could not complete; it will try again shortly. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); }, 60 * 60000);
+-ledger.staffNotice = async payload => { if (!live.log) throw new Error('No staff channel configured.'); await report(payload); };
+-client.once(Events.ClientReady, async () => {
+-  console.log(`Ledger connected. Mode: ${live.live ? 'LIVE' : 'OFF (this server is ignored until its mode is set to live)'}.`);
++
++// ---- Timers: every live server ----
++const liveServers = () => [...servers.values()].filter(rt => rt.live.live);
++let publishing = false;
++async function publishPending() {
++  if (publishing || !client.isReady()) return;
++  publishing = true;
+   try {
+-    const guild = await client.guilds.fetch(DISCORD_GUILD_ID);
+-    const modId = settings.review_ping_role ?? '';
+-    const modRole = /^\d{17,20}$/.test(modId) ? await guild.roles.fetch(modId).catch(() => null) : null;
+-    console.log(`Moderator role for reviews: ${modRole ? `${modRole.name} (${modId})` : `NOT FOUND (${modId || 'unset'})`}.`);
+-    for (const id of settings.staff_roles ?? []) { const r = await guild.roles.fetch(id).catch(() => null); console.log(`Staff role: ${r ? `${r.name} (${id})` : `NOT FOUND (${id})`}.`); }
+-    // [label, channel ID, where it's set]
+-    const fromEnv = key => (process.env[key] ?? '').trim();
+-    for (const [label, id, source] of [
+-      ['Character review channel', settings.review_channel, 'Character review channel setting'],
+-      ['AP log', settings.log_channel, 'Staff log channel setting'],
+-      ['Hunting channel', settings.hunting_channel, 'Hunting channel setting'],
+-      ['Mining channel', settings.mining_channel, 'Mining channel setting'],
+-      ['Quest channel', fromEnv('QUEST_CHANNEL_ID'), 'QUEST_CHANNEL_ID'],
+-      ['Quest test channel', fromEnv('QUEST_TEST_CHANNEL_ID'), 'QUEST_TEST_CHANNEL_ID'],
+-      ['Quest feedback forum', settings.quest_feedback_forum, 'Quest feedback forum setting'],
+-      ['Quest feedback log', settings.quest_feedback_log, 'Quest feedback audit channel setting'],
+-      ['Birthday channel', settings.birthday_channel, 'Birthday channel setting']]) {
+-      if (!id) { console.log(`${label}: not set (${source}).`); continue; }
+-      const ch = await client.channels.fetch(id).catch(e => ({ error: e.code ?? 'unknown' }));
+-      if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check the ${source} and the Ledger's View Channel permission.`); continue; }
+-      const extra = label === 'Character review channel' ? missingReviewPermissions(ch, client.user) : [];
+-      console.log(`${label}: #${ch.name} (${id})${extra.length ? ` MISSING ${extra.join(', ')}` : ''}.`);
++    for (const rt of liveServers()) {
++      try { if (rt.ledger.reviewPosts) await rt.ledger.reviewPosts.retryPending(); await rt.ledger.notifications.retryPending(); }
++      catch (e) { console.error(`Character-review publishing could not complete for ${rt.guildId}. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); }
+     }
+-    console.log(`No-AP channels and categories: ${live.excluded.size}.`);
+-    if (settings.birthday_role) { const r = await guild.roles.fetch(settings.birthday_role).catch(() => null); console.log(`Birthday role: ${r ? `${r.name} (${settings.birthday_role})` : `NOT FOUND (${settings.birthday_role})`}.`); }
+-    console.log(`Display name: ${settings.display_name || `${guild.name} (Discord server name)`}.`);
+-    for (const command of [...commands, ...(questFeedback ? [questFeedbackCommand] : []), ...(birthdays ? [birthdayCommandFor(settings.display_name || guild.name)] : [])]) await guild.commands.create(command);
+-    if (live.live) await report(notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${live.hunting || live.mining ? '' : '\nHunting/mining AP is off: set the Hunting and Mining channels.'}`, 'success'));
+-  }
+-  catch { console.error('Cannot post startup greeting; check the staff log channel permissions.'); }
++  } finally { publishing = false; }
++}
++const publicationTimer = setInterval(() => { void publishPending(); }, 1800000);
++// Pay quest AP held at the daily cap once a new UTC day has room.
++const settleTimer = setInterval(() => { for (const rt of liveServers()) ledger.settle(rt.guildId).catch(() => console.error('Held AP could not be settled; it stays held.')); }, 3600000);
++const runBirthdays = () => { if (!client.isReady()) return; for (const rt of liveServers()) if (rt.birthdays) rt.birthdays.run().catch(e => console.error(`Birthday check could not complete; it will try again shortly. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
++const birthdayTimer = setInterval(runBirthdays, 60 * 60000);
++
++client.once(Events.ClientReady, async () => {
++  console.log(`Ledger connected to ${client.guilds.cache.size} server${client.guilds.cache.size === 1 ? '' : 's'}.`);
++  for (const guild of client.guilds.cache.values()) await startServer(guild, { log: true });
+   void publishPending();
+-    if (birthdays) birthdays.run().catch(e => console.error(`Birthday check could not complete; it will try again shortly. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`));
++  runBirthdays();
+ });
++client.on(Events.GuildCreate, guild => { console.log(`Joined ${guild.name} (${guild.id}).`); void startServer(guild, { log: true, joined: true }); });
++client.on(Events.GuildDelete, guild => { servers.delete(guild.id); registered.delete(guild.id); console.log(`Removed from ${guild.name ?? guild.id}.`); });
++
++const offNotice = () => notice('The Ledger is off', 'An administrator needs to set it up and turn it on with `/ledger-setup`.', 'neutral');
+ client.on(Events.InteractionCreate, async interaction => {
+-  if(interaction.customId?.startsWith('quest:')) return;
+-  if(interaction.isChatInputCommand() && interaction.commandName==='quest'){
+-    if(!questFeedback) return void interaction.reply({...notice('Quest feedback is off','Ask an administrator to set it up.','neutral'),flags:MessageFlags.Ephemeral}).catch(()=>{});
+-    try{await questFeedback.start(interaction);}catch{console.error('Quest feedback form could not open.');}
++  if (interaction.customId?.startsWith('quest:')) return;
++  const guildId = interaction.guildId;
++  if (!guildId) return;
++  const rt = server(guildId), off = !rt?.live.live;
++  if (interaction.isChatInputCommand() && interaction.commandName === 'ledger-setup') {
++    try {
++      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
++      await interaction.editReply(await handleSetup(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer }));
++    } catch (error) {
++      console.error(`Ledger setup did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
++      if (interaction.deferred) await interaction.editReply(notice('Setup not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup view` to see what was saved.')).catch(() => {});
++    }
++    return;
++  }
++  if (interaction.isChatInputCommand() && interaction.commandName === 'quest') {
++    if (off || !rt.questFeedback) return void interaction.reply({ ...notice('Quest feedback is off', 'Ask an administrator to set it up.', 'neutral'), flags: MessageFlags.Ephemeral }).catch(() => {});
++    try { await rt.questFeedback.start(interaction); } catch { console.error('Quest feedback form could not open.'); }
+     return;
+   }
+-  if(interaction.isChatInputCommand() && interaction.commandName==='birthday'){
+-    if(!birthdays) return void interaction.reply({...notice('Birthdays are off','Ask an administrator to set them up.','neutral'),flags:MessageFlags.Ephemeral}).catch(()=>{});
+-    try{await birthdays.command(interaction);}catch{console.error('Birthday command could not complete.');await interaction.reply({...notice('Birthday not saved','Try again in a moment.'),flags:MessageFlags.Ephemeral}).catch(()=>{});}
++  if (interaction.isChatInputCommand() && interaction.commandName === 'birthday') {
++    if (off || !rt.birthdays) return void interaction.reply({ ...notice('Birthdays are off', 'Ask an administrator to set them up.', 'neutral'), flags: MessageFlags.Ephemeral }).catch(() => {});
++    try { await rt.birthdays.command(interaction); } catch { console.error('Birthday command could not complete.'); await interaction.reply({ ...notice('Birthday not saved', 'Try again in a moment.'), flags: MessageFlags.Ephemeral }).catch(() => {}); }
+     return;
+   }
+-  if(interaction.isModalSubmit() && interaction.customId?.startsWith('qfb:')){
+-    if(questFeedback) await questFeedback.submit(interaction);
++  if (interaction.isModalSubmit() && interaction.customId?.startsWith('qfb:')) {
++    if (!off && rt.questFeedback) await rt.questFeedback.submit(interaction);
+     return;
+   }
+-  if(interaction.isButton()||interaction.isModalSubmit()){
+-    if(await respecInteraction(interaction,ledger,DISCORD_GUILD_ID))return;
+-    await reviewInteraction(interaction,ledger,DISCORD_GUILD_ID);return;
++  if (interaction.isButton() || interaction.isModalSubmit()) {
++    if (off) { if (/^(char-|respec:)/.test(interaction.customId ?? '')) await interaction.reply({ ...offNotice(), flags: MessageFlags.Ephemeral }).catch(() => {}); return; }
++    if (await respecInteraction(interaction, rt.ledger, guildId)) return;
++    await reviewInteraction(interaction, rt.ledger, guildId); return;
+   }
+   if (!interaction.isChatInputCommand() || !commands.some(c => c.name === interaction.commandName)) return;
+   try {
+     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+-    if (interaction.guildId !== DISCORD_GUILD_ID) return await interaction.editReply(notice('Wrong server', 'The Ledger isn\u2019t set up for this server yet.', 'neutral'));
+-    if (!live.live) return await interaction.editReply(notice('The Ledger is off', 'An administrator needs to turn the Ledger on for this server.', 'neutral'));
+-    const result = await handleCommand(interaction,ledger,DISCORD_GUILD_ID);
++    if (off) return await interaction.editReply(offNotice());
++    if (QUEST_COMMANDS.has(interaction.commandName) && !questsOn(guildId)) return await interaction.editReply(notice('Quests are off', 'Solo quests aren\u2019t available in this server.', 'neutral'));
++    const result = await handleCommand(interaction, rt.ledger, guildId);
+     await interaction.editReply(typeof result === 'string' ? notice(null, result, 'info') : result);
+   } catch (error) { console.error(`Ledger command did not complete: /${interaction.commandName} ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`); if (interaction.deferred) await interaction.editReply(notice('Command not confirmed', error instanceof UserError ? error.message : 'The command couldn\u2019t be confirmed. Check your balance or audit history before trying again.')).catch(() => {}); }
+ });
++const recent = new Map();
++const tracker = new ProxyTracker();
++const bracketLookups = new Set();
++const timers = new Set();
++const ownerCache = new Map();
++async function trustedProxy(message) {
++  const expected = process.env.TUPPERBOX_BOT_ID;
++  if (!/^\d{17,20}$/.test(expected ?? '')) return { trusted: false, detail: 'TUPPERBOX_BOT_ID is missing or invalid in the running deployment.' };
++  let cached = ownerCache.get(message.webhookId);
++  if (!cached || cached.expires < Date.now()) {
++    const hook = await message.fetchWebhook();
++    cached = { ownerId: hook.owner?.id, expires: Date.now() + 60000 };
++    ownerCache.set(message.webhookId, cached);
++  }
++  return { trusted: cached.ownerId === expected, detail: `Expected creator ID: ${expected}; actual creator ID: ${cached.ownerId ?? 'not supplied by Discord'}.` };
++}
++const link = (guildId, channelId, messageId) => `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
++// Posts to the server's staff log channel, if it has one.
++async function report(guildId, payload) {
++  const target = server(guildId)?.live.log;
++  if (!target) return;
++  const channel = await client.channels.fetch(target);
++  if (channel?.isTextBased()) await channel.send(typeof payload === 'string' ? notice(null, payload, 'neutral') : payload);
++}
+ // Gathering: a player's !mine or !hunt end, confirmed by Avrae's next non-error
+ // reply in that channel, earns 1 AP per player per day (shared 4 AP cap).
+ const gatherings = new Map();
+-async function gathering(message) {
+-  const kind = gatheringKind(message, live);
++async function gathering(message, rt) {
++  const guildId = message.guildId;
++  const kind = gatheringKind(message, rt.live);
+   if (!kind) return;
+   const queue = gatherings.get(message.channelId) ?? [];
+   const now = Date.now();
+@@ -190,16 +262,22 @@ async function gathering(message) {
+   const [attempt] = queue.splice(index, 1);
+   if (avraeError(message)) return;
+   try {
+-    const approved = (await pool.query("SELECT 1 FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND status='approved' LIMIT 1", [DISCORD_GUILD_ID, attempt.playerId])).rows.length;
++    const approved = (await pool.query("SELECT 1 FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND status='approved' LIMIT 1", [guildId, attempt.playerId])).rows.length;
+     if (!approved) return;
+     const day = serverDay(new Date(attempt.time));
+-    const r = await ledger.awardGameplay({ guildId: DISCORD_GUILD_ID, playerId: attempt.playerId, source: 'gathering', ref: `gathering:${attempt.playerId}:${day}`, detail: kind, time: attempt.time });
+-    if (!r.duplicate) await report(payload(card({ title: kind === 'hunting' ? '🏹 Hunt completed' : '⛏️ Mining attempt', description: `<@${attempt.playerId}> • [Avrae result](${link(message.channelId, message.id)})`, tone: r.awarded ? 'success' : 'neutral', fields: [{ name: 'AP', value: r.awarded ? '+1 (daily gathering AP)' : 'Daily 4 AP cap reached; recorded without AP', inline: true }, { name: 'Today', value: `${r.dailyAP} / 4 AP`, inline: true }] })));
++    const r = await ledger.awardGameplay({ guildId, playerId: attempt.playerId, source: 'gathering', ref: `gathering:${attempt.playerId}:${day}`, detail: kind, time: attempt.time });
++    if (!r.duplicate) await report(guildId, payload(card({ title: kind === 'hunting' ? '🏹 Hunt completed' : '⛏️ Mining attempt', description: `<@${attempt.playerId}> • [Avrae result](${link(guildId, message.channelId, message.id)})`, tone: r.awarded ? 'success' : 'neutral', fields: [{ name: 'AP', value: r.awarded ? '+1 (daily gathering AP)' : 'Daily 4 AP cap reached; recorded without AP', inline: true }, { name: 'Today', value: `${r.dailyAP} / 4 AP`, inline: true }] })));
+   } catch { console.error('Gathering AP could not be confirmed.'); }
+ }
+ client.on(Events.MessageCreate, async message => {
+-  if (live.live && message.guildId === DISCORD_GUILD_ID && message.author.id !== client.user.id) void gathering(message);
+-  if (!isTracked(message) || message.author.id === client.user.id) return;
++  if (!message.guildId || message.author.id === client.user.id) return;
++  // Off servers (and servers the Ledger hasn't loaded) are ignored.
++  const rt = server(message.guildId);
++  if (!rt?.live.live) return;
++  const guildId = message.guildId;
++  void gathering(message, rt);
++  // Every in-character channel not excluded in the No-AP setting earns AP.
++  if (!earnsWritingAP(message, rt.live, guildId)) return;
+   if (message.author.bot && !message.webhookId) return;
+   // Slash-command replies from other apps arrive as webhook messages owned by
+   // that application (not Tupper posts) and can't be looked up. Skip them.
+@@ -209,13 +287,11 @@ client.on(Events.MessageCreate, async message => {
+     recent.set(message.id, { expires: Date.now() + 120000 });
+     if (!message.webhookId) {
+       tracker.original({ id: message.id, playerId: message.author.id, channelId: message.channelId, content: message.content, time: message.createdTimestamp });
+-      if (ledger) {
+-        const task = ledger.registrations(DISCORD_GUILD_ID,message.author.id)
+-          .then(rows => tracker.addBrackets(message.id,message.content,rows))
+-          .catch(() => console.error('Bracket lookup failed; prefixed matches may require review.'));
+-        bracketLookups.add(task);
+-        task.finally(() => bracketLookups.delete(task));
+-      }
++      const task = ledger.registrations(guildId,message.author.id)
++        .then(rows => tracker.addBrackets(message.id,message.content,rows))
++        .catch(() => console.error('Bracket lookup failed; prefixed matches may require review.'));
++      bracketLookups.add(task);
++      task.finally(() => bracketLookups.delete(task));
+     }
+     else {
+       let trusted = false;
+@@ -233,15 +309,15 @@ client.on(Events.MessageCreate, async message => {
+         await Promise.all([...bracketLookups]);
+         const result = tracker.resolve(message.id);
+         try {
+-          if (result.status === 'matched' && ledger) {
+-            const saved = await ledger.record({ guildId: DISCORD_GUILD_ID, playerId: result.playerId, originalId: result.originalId, proxyId: result.proxyId, words, time: message.createdTimestamp });
+-            const where = `[message](${link(message.channelId, result.proxyId)})`;
+-            if (saved.ineligible) await report(notice('🔎 No AP: no approved character', `<@${result.playerId}> • **${words}** words • ${where}\nThis player has no approved character yet, so nothing was credited.`, 'warning'));
++          if (result.status === 'matched') {
++            const saved = await ledger.record({ guildId, playerId: result.playerId, originalId: result.originalId, proxyId: result.proxyId, words, time: message.createdTimestamp });
++            const where = `[message](${link(guildId, message.channelId, result.proxyId)})`;
++            if (saved.ineligible) await report(guildId, notice('🔎 No AP: no approved character', `<@${result.playerId}> • **${words}** words • ${where}\nThis player has no approved character yet, so nothing was credited.`, 'warning'));
+             // Live: log only posts that earned AP; word progress is visible in /ledger-ap.
+-            else if (saved.awarded) await report(payload(card({ title: '✍️ Writing saved', description: `<@${result.playerId}> • **${words}** words${live.live ? ' • ' + where : ''}`, tone: 'success', fields: [
++            else if (saved.awarded) await report(guildId, payload(card({ title: '✍️ Writing saved', description: `<@${result.playerId}> • **${words}** words • ${where}`, tone: 'success', fields: [
+               { name: 'AP earned', value: `+${saved.awarded}`, inline: true }, { name: 'Today', value: `${saved.dailyAP} / 4 AP`, inline: true }, { name: 'Toward next AP', value: `${saved.remainder} / 300 words`, inline: true }] })));
+-          } else if (!['untrusted-webhook', 'duplicate'].includes(result.status)) await report(notice('🔎 Message held for review', `${words} words • Reason: **${result.status}**${result.status === 'untrusted-webhook' ? '\n' + trustDetail : ''}${live.live ? ' • [message](' + link(message.channelId, message.id) + ')' : ''}\nNo player was credited and no AP was awarded.`, 'warning'));
+-        } catch { console.error('Ownership report or test-ledger write failed; no success claimed.'); await report(notice('Credit not confirmed', 'The database or report failed. Check `/ledger-ap` before trying again.')).catch(() => {}); }
++          } else if (!['untrusted-webhook', 'duplicate'].includes(result.status)) await report(guildId, notice('🔎 Message held for review', `${words} words • Reason: **${result.status}**${result.status === 'untrusted-webhook' ? '\n' + trustDetail : ''} • [message](${link(guildId, message.channelId, message.id)})\nNo player was credited and no AP was awarded.`, 'warning'));
++        } catch { console.error('Ownership report or test-ledger write failed; no success claimed.'); await report(guildId, notice('Credit not confirmed', 'The database or report failed. Check `/ledger-ap` before trying again.')).catch(() => {}); }
+       }, 2500);
+       timers.add(timer);
+       return;
+@@ -249,11 +325,11 @@ client.on(Events.MessageCreate, async message => {
+   } catch { console.error('Diagnostic message could not be sent; check channel permissions.'); }
+ });
+ client.on(Events.MessageDelete, async message => {
+-  if (message.guildId !== DISCORD_GUILD_ID || !recent.has(message.id)) return;
++  if (!recent.has(message.id)) return;
+   recent.delete(message.id);
+   tracker.deleted(message.id);
+ });
+ const cleanup = setInterval(() => { tracker.expire(Date.now()); for (const [id, item] of recent) if (item.expires < Date.now()) recent.delete(id); }, 30000);
+ client.on(Events.Error, () => console.error('Discord connection error.'));
+-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
++for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
+ client.login(DISCORD_TOKEN).catch(() => { console.error('Discord login failed. Check the token and enabled intents.'); process.exit(1); });
+diff --git a/src/character-notifications.js b/src/character-notifications.js
+index e637d69..4720ba3 100644
+--- a/src/character-notifications.js
++++ b/src/character-notifications.js
+@@ -14,7 +14,7 @@ export class CharacterNotifications{
+         await db.query('COMMIT');return 'obsolete';
+       }
+       const post=(await db.query('SELECT thread_id FROM ledger_test_review_posts WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[this.guildId,n.player_id,n.name_key])).rows[0];
+-      const link=post?`https://discord.com/channels/${this.guildId}/${post.thread_id}`:'Open your review thread under #character-submission.';
++      const link=post?`https://discord.com/channels/${this.guildId}/${post.thread_id}`:'Open your character review thread.';
+       let status='sent',errorCode=null;
+       try{
+         const user=await this.client.users.fetch(n.player_id);
+diff --git a/src/commands.js b/src/commands.js
+index 825bd69..97f4827 100644
+--- a/src/commands.js
++++ b/src/commands.js
+@@ -4,7 +4,7 @@ import { serverDay } from './activity.js';
+ import { characterCommands, handleCharacterCommand } from './character-commands.js';
+ import { card, message, clean } from './ui.js';
+ import { journalCommand, handleJournal } from './journal.js';
+-import { staffRoles } from './guild-settings.js';
++import { staffRoles, serverSettings } from './guild-settings.js';
+ 
+ const stringOption = (name, description, required = true, max_length = 80) => ({ type: 3, name, description, required, max_length });
+ export const commands = [
+@@ -33,7 +33,7 @@ export const commands = [
+ export async function handleCommand(interaction, ledger, guildId) {
+   if(characterCommands.some(c=>c.name===interaction.commandName))return handleCharacterCommand(interaction,ledger,guildId);
+   if(interaction.commandName==='ledger-journal')return handleJournal(interaction,ledger,guildId);
+-  if(interaction.commandName==='ledger-quests')return questCatalogue(interaction);
++  if(interaction.commandName==='ledger-quests'){const s=await serverSettings(ledger,guildId);return questCatalogue(interaction,undefined,{QUEST_CHANNEL_ID:s.quest_channel,QUEST_TEST_CHANNEL_ID:s.quest_test_channel});}
+   const playerId = interaction.user.id;
+   if (interaction.commandName === 'ledger-tupper') {
+     const sub = interaction.options.getSubcommand();
+diff --git a/src/quest-discord.js b/src/quest-discord.js
+index 1207917..cb49a8d 100644
+--- a/src/quest-discord.js
++++ b/src/quest-discord.js
+@@ -152,10 +152,14 @@ export function questView(run, knowledge=[]) {
+   return payload;
+ }
+ 
++// config.forGuild(guildId) returns that server's quest config
++// ({guild, channel, liveChannel, avrae, guildConfig}), or null where quests are off.
+ export async function installQuests(client,pool,config) {
+   const store=new QuestStore(pool); await store.init();
+   client.on('messageCreate',async message=>{
+-    if(message.guildId!==config.guild || !questChannels(config).includes(message.channelId) || message.author.id!==config.avrae || !message.author.bot || message.webhookId) return;
++    if(message.author.id!==config.avrae || !message.author.bot || message.webhookId || !message.guildId) return;
++    const qc=await config.forGuild(message.guildId).catch(()=>null);
++    if(!qc || !questChannels(qc).includes(message.channelId)) return;
+     const embed=message.embeds.find(e=>e.title==='Chronicles of Thaleryn Solo Expedition'||e.title==='BTLL departure v1');
+     if(!embed) return;
+     let stage='export format';
+@@ -164,13 +168,13 @@ export async function installQuests(client,pool,config) {
+       if(!match) throw new Error('Departure data was truncated or malformed.');
+       const s=JSON.parse(match[1]);
+       stage='character data and Avrae signature';
+-      await verifyExport(s,message,config);
++      await verifyExport(s,message,qc);
+       if(s.reconcile) {
+         stage='resource reconciliation';
+         const run=await store.reconcile(s);
+         const supplies=suppliesView(run);await message.reply({...supplies,embeds:[card({title:'✅ Ending resources verified',description:'The fresh Avrae export matches the completed expedition. **You can depart again.**',tone:'success',footer:runFooter(run)}),...supplies.embeds]});return;
+       }
+-      if(message.channelId!==config.channel&&getQuest(s.quest)?.status!=='live') throw new Error('This quest is still in testing.');
++      if(message.channelId!==qc.channel&&getQuest(s.quest)?.status!=='live') throw new Error('This quest is still in testing.');
+       stage='Ledger approval and expedition save';
+       const run=await store.open(s);
+       stage='confirmation message';
+@@ -185,7 +189,8 @@ export async function installQuests(client,pool,config) {
+     if(!interaction.isButton() || !interaction.customId.startsWith('quest:')) return;
+     try {
+       await interaction.deferReply({flags:MessageFlags.Ephemeral});
+-      if(interaction.guildId!==config.guild || !questChannels(config).includes(interaction.channelId)) {await interaction.editReply(notice('Wrong channel','Use these expedition buttons in the quest test channel.','neutral'));return;}
++      const qc=interaction.guildId?await config.forGuild(interaction.guildId).catch(()=>null):null;
++      if(!qc || !questChannels(qc).includes(interaction.channelId)) {await interaction.editReply(notice('Wrong channel','Use these expedition buttons in the quest test channel.','neutral'));return;}
+       const [,id,revision,action]=interaction.customId.split(':');
+       if(!/^\d+$/.test(revision)) throw new Error('Invalid expedition button.');
+       if(action==='supplies') {
+@@ -193,7 +198,7 @@ export async function installQuests(client,pool,config) {
+         await interaction.editReply(suppliesView(run));return;
+       }
+       if(action==='race') {
+-        if(!canReview(interaction,(await config.guildConfig?.get(interaction.guildId).catch(()=>null))?.settings?.staff_roles)) {await interaction.editReply(notice('Staff only','Only staff can run the synthetic click-protection test.','neutral'));return;}
++        if(!canReview(interaction,(await qc.guildConfig?.get(interaction.guildId).catch(()=>null))?.settings?.staff_roles)) {await interaction.editReply(notice('Staff only','Only staff can run the synthetic click-protection test.','neutral'));return;}
+         const result=await runClickDiagnostic(pool);
+         await interaction.editReply(notice('🧪 Simultaneous-click test passed','Three separate database sessions raced each step. Only synthetic records were used and then removed. No player expedition, supplies, or AP changed.','success',[{name:'Approaches',value:`${result.rolls} roll saved`,inline:true},{name:'Completion',value:`${result.rewards} journal record • ${result.receipts} receipt`,inline:true}]));return;
+       }
+diff --git a/src/setup-command.js b/src/setup-command.js
+new file mode 100644
+index 0000000..d55e81e
+--- /dev/null
++++ b/src/setup-command.js
+@@ -0,0 +1,174 @@
++// /ledger-setup: server admins assign the Ledger's channels and roles and turn it
++// on or off for their server (multi-server Step 5). Only Administrators and
++// members with Manage Server can use it; staff roles cannot.
++// Every change is saved through GuildConfigStore, which records who changed what.
++import { PermissionFlagsBits as P } from 'discord.js';
++import { SETTINGS, SETTING, GROUPS, MODES, missingForMode, SettingError } from './guild-settings.js';
++import { UserError } from './admin.js';
++import { missingReviewPermissions } from './review-posts.js';
++import { card, message, clean } from './ui.js';
++
++const visible = quests => SETTINGS.filter(s => quests || !s.quests);
++const choices = (list) => list.map(s => ({ name: s.label, value: s.key }));
++const ALL_CHANNEL_TYPES = [0, 4, 5, 15];
++
++// Built per server so quest settings only appear where quests are on.
++export function setupCommand({ quests = false } = {}) {
++  const list = visible(quests);
++  const channelSettings = list.filter(s => s.type === 'channel'), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text');
++  const setting = (from, description = 'Which setting') => ({ type: 3, name: 'setting', description, required: true, choices: choices(from) });
++  return {
++    name: 'ledger-setup', description: 'Admins: set up the Ledger for this server', default_member_permissions: String(P.ManageGuild), dm_permission: false,
++    options: [
++      { type: 1, name: 'view', description: 'See every Ledger setting and what still needs setting up' },
++      { type: 1, name: 'check', description: 'Check the Ledger\u2019s permissions in this server' },
++      { type: 1, name: 'channel', description: 'Assign a channel to a Ledger setting', options: [setting(channelSettings), { type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
++      { type: 1, name: 'role', description: 'Assign a role to a Ledger setting', options: [setting(roleSettings), { type: 8, name: 'role', description: 'Role', required: true }] },
++      { type: 1, name: 'staff-add', description: 'Let a role use Ledger staff commands', options: [{ type: 8, name: 'role', description: 'Staff role', required: true }] },
++      { type: 1, name: 'staff-remove', description: 'Remove a role from Ledger staff', options: [{ type: 8, name: 'role', description: 'Staff role', required: true }] },
++      { type: 1, name: 'exclude-add', description: 'Stop a channel, forum or whole category from earning AP', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
++      { type: 1, name: 'exclude-remove', description: 'Let an excluded channel, forum or category earn AP again', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
++      { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
++      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list, 'Setting to clear')] },
++      { type: 1, name: 'mode', description: 'Turn the Ledger on (live) or off for this server', options: [{ type: 3, name: 'value', description: 'off or live', required: true, choices: MODES.map(m => ({ name: m, value: m })) }] }
++    ]
++  };
++}
++
++export const canSetup = interaction => Boolean(interaction.memberPermissions?.has(P.Administrator) || interaction.memberPermissions?.has(P.ManageGuild));
++
++// Settings where the Ledger posts or reads messages, so it needs to see and send there.
++const POSTS = new Set(['log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
++const READS = new Set(['hunting_channel', 'mining_channel']);
++
++// One line of status for a setting. Uses Discord's cache (no API calls).
++export function settingStatus(s, value, guild, me, mode = 'off') {
++  const required = s.required?.includes('live');
++  if (value == null) return required ? `❌ **${s.label}**: not set (needed to go live)` : `➖ **${s.label}**: not set`;
++  if (s.type === 'text') return `✅ **${s.label}**: ${clean(value)}`;
++  if (s.type === 'roles' || s.type === 'role') {
++    const ids = [value].flat();
++    const shown = ids.map(id => guild?.roles?.cache?.get(id) ? `<@&${id}>` : `⚠️ missing role (${id})`);
++    return `${shown.some(x => x.startsWith('⚠️')) ? '⚠️' : '✅'} **${s.label}**: ${shown.join(', ')}`;
++  }
++  if (s.type === 'channels') {
++    const missing = value.filter(id => !guild?.channels?.cache?.get(id)).length;
++    return `${missing ? '⚠️' : '✅'} **${s.label}**: ${value.length} channel${value.length === 1 ? '' : 's'}/categor${value.length === 1 ? 'y' : 'ies'}${missing ? ` (${missing} no longer exist)` : ''}`;
++  }
++  const ch = guild?.channels?.cache?.get(value);
++  if (!ch) return `⚠️ **${s.label}**: channel no longer exists (${value})`;
++  if (s.channelTypes && !s.channelTypes.includes(ch.type)) return `⚠️ **${s.label}**: <#${value}> is the wrong kind of channel`;
++  const perms = me ? ch.permissionsFor?.(me) : null;
++  const need = POSTS.has(s.key) ? [['View Channel', P.ViewChannel], ['Send Messages', P.SendMessages], ['Embed Links', P.EmbedLinks]] : READS.has(s.key) ? [['View Channel', P.ViewChannel]] : [];
++  const lacking = perms ? need.filter(([, bit]) => !perms.has(bit)).map(([name]) => name) : [];
++  return `${lacking.length ? '⚠️' : '✅'} **${s.label}**: <#${value}>${lacking.length ? ` (Ledger needs ${lacking.join(', ')})` : ''}`;
++}
++
++export function setupView(config, guild, me, { quests = false } = {}) {
++  const list = visible(quests);
++  const missing = missingForMode(config, 'live', { quests });
++  const fields = GROUPS.filter(g => list.some(s => s.group === g)).map(g => ({
++    name: g, value: list.filter(s => s.group === g).map(s => settingStatus(s, config.settings[s.key], guild, me, config.mode)).join('\n')
++  }));
++  const state = config.mode === 'live' ? '🟢 **Live.** AP, characters and staff tools are on.'
++    : missing.length ? `⚪ **Off.** Set ${missing.map(k => `**${SETTING[k].label}**`).join(', ')}, then run \`/ledger-setup mode live\`.`
++    : '⚪ **Off.** Everything required is set. Run `/ledger-setup check`, then `/ledger-setup mode live`.';
++  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text or clear' }));
++}
++
++// Server-wide permission check, plus the review channel's thread permissions.
++export function setupCheck(config, guild, me, { quests = false } = {}) {
++  const s = config.settings, problems = [], good = [];
++  const perms = me?.permissions;
++  const has = bit => Boolean(perms?.has?.(bit));
++  (has(P.ManageWebhooks) ? good : problems).push(has(P.ManageWebhooks) ? 'Manage Webhooks: on (needed to confirm Tupper posts)' : 'Turn on **Manage Webhooks** for the Ledger\u2019s role. Without it, Tupper posts can\u2019t be confirmed and earn no AP.');
++  const roleKeys = ['applicant_role', 'adventurer_role', 'birthday_role'].filter(k => s[k]);
++  if (roleKeys.length) {
++    if (!has(P.ManageRoles)) problems.push(`Turn on **Manage Roles** for the Ledger\u2019s role so it can give ${roleKeys.map(k => SETTING[k].label).join(', ')}.`);
++    const top = me?.roles?.highest?.position ?? 0;
++    for (const k of roleKeys) {
++      const role = guild?.roles?.cache?.get(s[k]);
++      if (!role) problems.push(`**${SETTING[k].label}** points to a role that no longer exists.`);
++      else if (role.position >= top) problems.push(`Move the Ledger\u2019s role **above** <@&${role.id}> in Server Settings → Roles, so it can give and remove it.`);
++    }
++    if (has(P.ManageRoles) && !problems.some(p => p.includes('above') || p.includes('Manage Roles'))) good.push('Approval and birthday roles: the Ledger can manage them');
++  }
++  const review = s.review_channel ? guild?.channels?.cache?.get(s.review_channel) : null;
++  if (s.review_channel && !review) problems.push('**Character review channel** no longer exists.');
++  if (review) {
++    const lacking = me ? missingReviewPermissions(review, me) : [];
++    if (lacking.length) problems.push(`In <#${review.id}> the Ledger needs: ${lacking.join(', ')}.`); else good.push(`Review threads: the Ledger can open them in <#${review.id}>`);
++    const ping = s.review_ping_role ? guild?.roles?.cache?.get(s.review_ping_role) : null;
++    if (ping && !ping.mentionable && !review.permissionsFor?.(me)?.has(P.MentionEveryone)) problems.push(`Make <@&${ping.id}> mentionable, or allow the Ledger **Mention @everyone, @here, and All Roles** in <#${review.id}>, so reviews can ping staff.`);
++  }
++  for (const sv of visible(quests)) {
++    const line = settingStatus(sv, s[sv.key], guild, me, config.mode);
++    if (line.startsWith('⚠️') || line.startsWith('❌')) problems.push(line.slice(2).trim());
++  }
++  return message(card({
++    title: problems.length ? `🔧 ${problems.length} thing${problems.length === 1 ? '' : 's'} to fix` : '✅ The Ledger is ready',
++    description: problems.length ? 'Fix these, then run `/ledger-setup check` again.' : config.mode === 'live' ? 'Everything checks out.' : 'Everything checks out. Turn it on with `/ledger-setup mode live`.',
++    tone: problems.length ? 'warning' : 'success',
++    fields: [...(problems.length ? [{ name: 'To fix', value: problems.map(p => `• ${p}`).join('\n') }] : []), ...(good.length ? [{ name: 'Working', value: good.map(g => `• ${g}`).join('\n') }] : [])]
++  }));
++}
++
++const saved = (title, description, config, quests) => {
++  const missing = missingForMode(config, 'live', { quests });
++  return message(card({ title, description, tone: 'success', fields: config.mode !== 'live' && missing.length ? [{ name: 'Still needed to go live', value: missing.map(k => SETTING[k].label).join(', ') }] : [] }));
++};
++
++// store: GuildConfigStore. onChange(guildId): rebuilds the server's runtime after a save.
++export async function handleSetup(interaction, { store, quests = false, onChange }) {
++  if (!canSetup(interaction)) throw new UserError('Only administrators or members with Manage Server can change the Ledger\u2019s setup.');
++  const g = interaction.guildId, who = interaction.user.id, guild = interaction.guild, me = guild?.members?.me;
++  const sub = interaction.options.getSubcommand();
++  let config = await store.get(g);
++  if (sub === 'view') return setupView(config, guild, me, { quests });
++  if (sub === 'check') return setupCheck(config, guild, me, { quests });
++  const key = ['channel', 'role', 'text', 'clear'].includes(sub) ? interaction.options.getString('setting', true) : null;
++  const s = key ? SETTING[key] : null;
++  if (key && (!s || (s.quests && !quests))) throw new UserError('That setting isn\u2019t available in this server.');
++  let result;
++  try {
++    if (sub === 'channel') {
++      if (s.type !== 'channel') throw new UserError(`${s.label} isn\u2019t a channel setting.`);
++      const ch = interaction.options.getChannel('channel', true);
++      if (!s.channelTypes.includes(ch.type)) throw new UserError(`${s.label} needs ${s.channelTypes.includes(15) && !s.channelTypes.includes(0) ? 'a forum' : s.channelTypes.includes(15) ? 'a text channel or forum' : 'a text channel'}.`);
++      config = await store.set(g, key, ch.id, who);
++      result = saved('✅ Setting saved', `**${s.label}** → <#${ch.id}>`, config, quests);
++    } else if (sub === 'role') {
++      if (s.type !== 'role') throw new UserError(`${s.label} isn\u2019t a role setting.`);
++      const role = interaction.options.getRole('role', true);
++      if (role.id === g || role.managed) throw new UserError('Choose a normal role, not @everyone or a bot\u2019s role.');
++      config = await store.set(g, key, role.id, who);
++      result = saved('✅ Setting saved', `**${s.label}** → <@&${role.id}>`, config, quests);
++    } else if (sub === 'staff-add' || sub === 'staff-remove') {
++      const role = interaction.options.getRole('role', true);
++      if (role.id === g || role.managed) throw new UserError('Choose a normal role, not @everyone or a bot\u2019s role.');
++      const current = config.settings.staff_roles ?? [];
++      const next = sub === 'staff-add' ? [...new Set([...current, role.id])] : current.filter(id => id !== role.id);
++      config = await store.set(g, 'staff_roles', next, who);
++      result = saved('✅ Staff roles updated', `${sub === 'staff-add' ? 'Added' : 'Removed'} <@&${role.id}>.\nStaff roles: ${(config.settings.staff_roles ?? []).map(id => `<@&${id}>`).join(', ') || 'none (Administrators only)'}`, config, quests);
++    } else if (sub === 'exclude-add' || sub === 'exclude-remove') {
++      const ch = interaction.options.getChannel('channel', true);
++      const current = config.settings.ap_excluded ?? [];
++      const next = sub === 'exclude-add' ? [...new Set([...current, ch.id])] : current.filter(id => id !== ch.id);
++      config = await store.set(g, 'ap_excluded', next, who);
++      result = saved('✅ No-AP list updated', `${sub === 'exclude-add' ? `<#${ch.id}> no longer earns AP${ch.type === 4 ? ', nor does anything in that category' : ''}.` : `<#${ch.id}> can earn AP again.`}\nNo-AP entries: ${(config.settings.ap_excluded ?? []).length}`, config, quests);
++    } else if (sub === 'text') {
++      if (s.type !== 'text') throw new UserError(`${s.label} isn\u2019t a text setting.`);
++      config = await store.set(g, key, interaction.options.getString('value', true), who);
++      result = saved('✅ Setting saved', `**${s.label}** → ${clean(config.settings[key])}`, config, quests);
++    } else if (sub === 'clear') {
++      config = await store.clear(g, key, who);
++      result = saved('✅ Setting cleared', `**${s.label}** is no longer set.`, config, quests);
++    } else if (sub === 'mode') {
++      const mode = interaction.options.getString('value', true);
++      config = await store.setMode(g, mode, who, { quests });
++      result = message(card({ title: mode === 'live' ? '🟢 The Ledger is live' : '⚪ The Ledger is off', description: mode === 'live' ? 'In-character posts now earn AP, and character and staff commands are on. Run `/ledger-setup check` if anything doesn\u2019t work.' : 'The Ledger now ignores this server. Saved AP and characters are kept.', tone: mode === 'live' ? 'success' : 'neutral' }));
++    } else throw new UserError('Unknown setup command.');
++  } catch (e) { if (e instanceof SettingError) throw new UserError(e.message); throw e; }
++  await onChange?.(g);
++  return result;
++}
+diff --git a/test/quest-resources.test.js b/test/quest-resources.test.js
+index 0b08d3e..5312afd 100644
+--- a/test/quest-resources.test.js
++++ b/test/quest-resources.test.js
+@@ -80,9 +80,12 @@ test('supplies inspection changes no revision, and concurrent submissions on loc
+ test('players cannot run the hosted synthetic diagnostic',async()=>{
+   const handlers=new Map();let queries=0,reply;
+   const pool={query:async()=>{queries++;return {rows:[]};}},client={on:(event,handler)=>handlers.set(event,handler)};
+-  await installQuests(client,pool,{guild:g,channel:'channel',avrae:'avrae'});const initialized=queries;
++  const qc={guild:g,channel:'channel',avrae:'avrae'};
++  await installQuests(client,pool,{avrae:'avrae',forGuild:async id=>id===g?qc:null});const initialized=queries;
+   const i={isButton:()=>true,customId:'quest:unused:0:race',guildId:g,channelId:'channel',memberPermissions:{has:()=>false},member:{roles:[]},deferReply:async()=>{},editReply:async text=>{reply=text;}};
+   await handlers.get('interactionCreate')(i);assert.match(reply.embeds[0].description,/Only staff/);assert.equal(queries,initialized);
++  // A server without quests gets "wrong channel", never the quest flow.
++  await handlers.get('interactionCreate')({...i,guildId:'1566203164464513104'});assert.match(reply.embeds[0].title,/Wrong channel/);assert.equal(queries,initialized);
+ });
+ test('failed synthetic diagnostics clean up only their own UUID-scoped records',async()=>{
+   const calls=[];
+diff --git a/test/setup-command.test.js b/test/setup-command.test.js
+new file mode 100644
+index 0000000..1922e38
+--- /dev/null
++++ b/test/setup-command.test.js
+@@ -0,0 +1,116 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { PGlite } from '@electric-sql/pglite';
++import { PermissionFlagsBits as P } from 'discord.js';
++import { GuildConfigStore } from '../src/guild-settings.js';
++import { setupCommand, handleSetup, setupView, setupCheck, canSetup, settingStatus } from '../src/setup-command.js';
++import { SETTING } from '../src/guild-settings.js';
++
++const G = '1566203164464513104', TEXT = '1566205495742570686', FORUM = '1566463751274758184', CAT = '1566204441198203080', LOG = '1568748181104107580';
++const MOD = '1553523287412449310', ADV = '1553524532873134210', ADMIN_USER = '1111111111111111111';
++// Like Discord's permissions: accepts a flag or a flag name.
++const perms = bits => ({ has: b => bits.includes(typeof b === 'string' ? P[b] : b) });
++const ALL = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.ManageWebhooks, P.ManageRoles, P.CreatePrivateThreads, P.SendMessagesInThreads, P.ManageThreads, P.ReadMessageHistory, P.MentionEveryone];
++const channel = (id, type, bits = ALL) => ({ id, type, permissionsFor: () => perms(bits) });
++function guild({ meBits = ALL, top = 50 } = {}) {
++  const channels = new Map([[TEXT, channel(TEXT, 0)], [FORUM, channel(FORUM, 15)], [CAT, channel(CAT, 4)], [LOG, channel(LOG, 0)]]);
++  const roles = new Map([[MOD, { id: MOD, position: 10, mentionable: true }], [ADV, { id: ADV, position: 5 }]]);
++  return { id: G, name: 'Moonfall', channels: { cache: channels }, roles: { cache: roles }, members: { me: { permissions: perms(meBits), roles: { highest: { position: top } } } } };
++}
++async function setup() {
++  const db = new PGlite();
++  const pool = { query: db.query.bind(db), connect: async () => ({ query: db.query.bind(db), release() {} }) };
++  const store = new GuildConfigStore(pool); await store.init();
++  return store;
++}
++// A fake slash command interaction.
++function ix(sub, opts = {}, { admin = true, g = guild() } = {}) {
++  return {
++    guildId: G, guild: g, user: { id: ADMIN_USER },
++    memberPermissions: perms(admin ? [P.ManageGuild] : []),
++    options: {
++      getSubcommand: () => sub,
++      getString: k => opts[k] ?? null,
++      getChannel: k => opts[k] ?? null,
++      getRole: k => opts[k] ?? null
++    }
++  };
++}
++const text = payload => JSON.stringify(payload.embeds);
++
++test('only Administrators or Manage Server can use setup; the command is hidden from others by default', async () => {
++  const store = await setup();
++  assert.equal(canSetup({ memberPermissions: perms([P.Administrator]) }), true);
++  assert.equal(canSetup({ memberPermissions: perms([P.ManageGuild]) }), true);
++  assert.equal(canSetup({ memberPermissions: perms([P.ManageMessages]) }), false);
++  await assert.rejects(handleSetup(ix('view', {}, { admin: false }), { store }), /Only administrators or members with Manage Server/);
++  assert.equal(setupCommand().default_member_permissions, String(P.ManageGuild));
++});
++
++test('quest settings only appear in quest servers', () => {
++  const names = cmd => cmd.options.find(o => o.name === 'channel').options[0].choices.map(c => c.value);
++  assert.ok(!names(setupCommand()).includes('quest_channel'));
++  assert.ok(names(setupCommand({ quests: true })).includes('quest_channel'));
++  for (const sub of setupCommand({ quests: true }).options) for (const o of sub.options ?? []) if (o.choices) assert.ok(o.choices.length <= 25, `${sub.name} has too many choices`);
++});
++
++test('channels, roles, staff, no-AP list, text and clear save with who changed them', async () => {
++  const store = await setup();
++  let r = await handleSetup(ix('channel', { setting: 'log_channel', channel: { id: LOG, type: 0 } }), { store });
++  assert.match(text(r), /Staff log channel\*\* → <#1568748181104107580>/);
++  assert.match(text(r), /Still needed to go live/);
++  await assert.rejects(handleSetup(ix('channel', { setting: 'directory_forum', channel: { id: TEXT, type: 0 } }), { store }), /needs a forum/);
++  await assert.rejects(handleSetup(ix('channel', { setting: 'quest_channel', channel: { id: TEXT, type: 0 } }), { store }), /isn’t available in this server/);
++  await handleSetup(ix('role', { setting: 'adventurer_role', role: { id: ADV } }), { store });
++  await assert.rejects(handleSetup(ix('role', { setting: 'adventurer_role', role: { id: G } }), { store }), /not @everyone/);
++  await handleSetup(ix('staff-add', { role: { id: MOD } }), { store });
++  await handleSetup(ix('staff-add', { role: { id: MOD } }), { store });
++  await handleSetup(ix('exclude-add', { channel: { id: CAT, type: 4 } }), { store });
++  r = await handleSetup(ix('exclude-add', { channel: { id: TEXT, type: 0 } }), { store });
++  assert.match(text(r), /No-AP entries: 2/);
++  await handleSetup(ix('exclude-remove', { channel: { id: TEXT, type: 0 } }), { store });
++  await handleSetup(ix('text', { setting: 'display_name', value: 'Moonfall Keep' }), { store });
++  await assert.rejects(handleSetup(ix('text', { setting: 'directory_template_url', value: 'https://example.com' }), { store }), /Discord message or channel link/);
++  let c = await store.get(G);
++  assert.deepEqual(c.settings, { log_channel: LOG, adventurer_role: ADV, staff_roles: [MOD], ap_excluded: [CAT], display_name: 'Moonfall Keep' });
++  await handleSetup(ix('staff-remove', { role: { id: MOD } }), { store });
++  await handleSetup(ix('clear', { setting: 'display_name' }), { store });
++  c = await store.get(G);
++  assert.equal(c.settings.staff_roles, undefined); assert.equal(c.settings.display_name, undefined);
++  assert.ok((await store.history(G, 50)).every(h => h.changed_by === ADMIN_USER));
++});
++
++test('going live is refused until required settings are set, then the server rebuilds', async () => {
++  const store = await setup();
++  const rebuilt = [];
++  const onChange = async g => rebuilt.push(g);
++  await assert.rejects(handleSetup(ix('mode', { value: 'live' }), { store, onChange }), /Can’t switch to live. Set these first: Review ping role, Staff log channel, Character review channel/);
++  assert.deepEqual(rebuilt, []);
++  for (const [setting, ch] of [['log_channel', LOG], ['review_channel', TEXT]]) await handleSetup(ix('channel', { setting, channel: { id: ch, type: 0 } }), { store, onChange });
++  await handleSetup(ix('role', { setting: 'review_ping_role', role: { id: MOD } }), { store, onChange });
++  const r = await handleSetup(ix('mode', { value: 'live' }), { store, onChange });
++  assert.match(text(r), /The Ledger is live/);
++  assert.equal((await store.get(G)).mode, 'live');
++  assert.equal(rebuilt.length, 4);
++  await assert.rejects(handleSetup(ix('mode', { value: 'live' }), { store, quests: true }), /Quest test channel/);
++});
++
++test('view shows each setting’s status and what is left; check names permission problems', async () => {
++  const store = await setup();
++  await store.update(G, { log_channel: LOG, review_channel: TEXT, review_ping_role: MOD, adventurer_role: ADV, ap_excluded: [CAT, '1999999999999999999'] }, 'u');
++  let v = text(setupView(await store.get(G), guild(), guild().members.me));
++  assert.match(v, /Off\.\*\* Everything required is set/);
++  assert.match(v, /✅ \*\*Staff log channel\*\*: <#1568748181104107580>/);
++  assert.match(v, /⚠️ \*\*No-AP channels\*\*: 2 channels\/categories \(1 no longer exist\)/);
++  assert.match(v, /➖ \*\*Hunting channel\*\*: not set/);
++  assert.ok(!v.includes('Quest channel'), 'no quest settings outside quest servers');
++  assert.match(text(setupView({ mode: 'off', settings: {} }, guild(), null)), /❌ \*\*Character review channel\*\*: not set/);
++  // Wrong channel type and missing send permission are flagged.
++  const g = guild(); g.channels.cache.set(LOG, channel(LOG, 0, [P.ViewChannel]));
++  assert.match(settingStatus(SETTING.log_channel, LOG, g, g.members.me), /⚠️ .*Ledger needs Send Messages, Embed Links/);
++  assert.match(settingStatus(SETTING.directory_forum, TEXT, g, g.members.me), /wrong kind of channel/);
++  const ok = text(setupCheck(await store.get(G), guild(), guild().members.me));
++  assert.match(ok, /1 thing to fix/); // the deleted no-AP channel
++  const bad = text(setupCheck(await store.get(G), guild({ meBits: [P.ViewChannel, P.SendMessages, P.EmbedLinks], top: 3 }), guild({ meBits: [P.ViewChannel, P.SendMessages, P.EmbedLinks], top: 3 }).members.me));
++  assert.match(bad, /Manage Webhooks/); assert.match(bad, /Manage Roles/); assert.match(bad, /above\*\* <@&1553524532873134210>/);
++});

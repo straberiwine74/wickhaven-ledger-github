@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setting up the Ledger | Thaleryn Wiki</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="wiki.css"></head>
+<body><a class="skip" href="#content">Skip to content</a>
+<header class="site-head"><div class="head-inner">
+<a class="brand" href="index.html"><svg class="flame" width="30" height="36" viewBox="0 0 34 40" aria-hidden="true"><defs><radialGradient id="fl" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#fff3c9"/><stop offset=".5" stop-color="#f0b45a"/><stop offset="1" stop-color="#b5541c"/></radialGradient></defs><path d="M17 2c3 6 9 9 9 17a9 9 0 0 1-18 0c0-5 3-7 4-11 1 3 2 4 4 5-1-4 0-8 1-11z" fill="url(#fl)"/><rect x="11" y="30" width="12" height="8" rx="2" fill="#f0d4a0"/></svg><span><span class="word">THALERYN</span><span class="sub">The Chronicles · Wiki</span></span></a>
+<nav class="topnav" aria-label="Sections"><a href="index.html">Start Here</a><a href="places.html">The World</a><a href="waymeet.html">Guilds</a><a href="hunting.html">Adventuring</a><a href="downtime.html">Downtime</a><a href="commands.html" class="on">Commands</a></nav>
+<div class="search"><input id="q" type="search" placeholder="Search the wiki…" aria-label="Search the wiki" autocomplete="off"><div id="results" class="results" hidden></div></div>
+<button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="side">☰</button>
+</div></header>
+<div class="wrap"><div class="layout">
+<aside class="side" id="side"><nav aria-label="Wiki pages"><details><summary>Start here</summary><a href="index.html">Welcome to Wickhaven</a><a href="new-to-thaleryn.html">New to Thaleryn</a><a href="character-creation.html">Character creation</a><a href="table-safety.html">Table safety</a></details><details><summary>The world</summary><a href="wickhaven.html">Wickhaven &amp; the Conclave</a><a href="places.html">Places of Wickhaven</a><a href="the-ancients.html">The Ancients &amp; Elaris</a><a href="faiths.html">Faiths &amp; the Hush</a><a href="people.html">People of Wickhaven</a><a href="rumors.html">Rumors &amp; mysteries</a><a href="the-map.html">The map &amp; the Outlands</a></details><details><summary>Guilds &amp; districts</summary><a href="waymeet.html">Wayfarers · Waymeet</a><a href="high-ward.html">Magisterium · High Ward</a><a href="hammerfell.html">Hand &amp; Hammer · Hammerfell</a><a href="the-drift.html">Unbound · The Drift</a><a href="lowside.html">Lowside</a></details><details><summary>Adventuring</summary><a href="hunting.html">Hunting</a><a href="blood-pit.html">The Blood Pit</a><a href="solo-expeditions.html">Solo expeditions</a><a href="rest-and-recovery.html">Rest &amp; recovery</a></details><details><summary>Reputation</summary><a href="reputation.html">Reputation guide</a><a href="rep-standing.html">Standing, tiers &amp; the cap</a><a href="rep-guilds.html">The four guilds</a><a href="rep-earning.html">Earning rep</a><a href="rep-pledging.html">Pledging to a guild</a><a href="rep-jobs-and-training.html">Guild jobs &amp; trainers</a><a href="rep-perks.html">What standing unlocks</a><a href="rep-losing.html">Losing rep &amp; the Back Alley</a></details><details><summary>Downtime</summary><a href="downtime.html">Downtime guide</a><a href="quick-reference.html">A day of downtime</a><a href="stamina-and-tools.html">Stamina, tools &amp; journal</a><a href="locations.html">Where to go</a><a href="channels.html">Each channel at a glance</a><a href="gathering-and-fishing.html">Gathering &amp; fishing</a><a href="excavation.html">Mining, digging &amp; the Hush</a><a href="food-and-drink.html">Cooking, eating &amp; drinking</a><a href="skinning-and-crafting.html">Skinning &amp; crafting</a><a href="training-and-study.html">Training &amp; study</a><a href="the-archive.html">The Archive</a><a href="trade.html">Turning in, selling &amp; coin</a><a href="weather.html">Weather</a><a href="timers-and-resets.html">Timers &amp; resets</a></details><details open><summary>Reference</summary><a href="commands.html">Command index</a><a href="glossary.html">Glossary</a><a href="ledger-setup.html" aria-current="page">Ledger setup (admins)</a></details></nav><div class="discord-widget" data-guild="1544310744571711558"><div class="dw-title">Join us on Discord</div><div class="dw-count"><span class="dw-dot" aria-hidden="true"></span><span class="dw-num">…</span> online now</div><a class="dw-join" href="#" target="_blank" rel="noopener" hidden>Join the server</a></div></aside>
+<main id="content"><div class="page-head"><div class="crumbs">Reference</div><h1>Setting up the Ledger</h1><p class="lede">For server admins: once the Wickhaven Ledger is in your Discord server, how to connect it to your channels and roles and turn it on.</p></div>
+<div class="callout"><strong>Who this is for:</strong> anyone with <strong>Administrator</strong> or <strong>Manage Server</strong> in a Discord server running the Ledger. Staff roles can't change the setup, so a moderator can't make their own role staff. Setup takes about 15 minutes.</div>
+
+<h2>What the Ledger does</h2>
+<ul>
+<li><strong>AP for writing:</strong> 1 AP per 300 words of Tupperbox posts in in-character channels, for players with an approved character.</li>
+<li><strong>Character reviews:</strong> players submit with <code>/ledger-character submit</code>. The Ledger opens a private review thread, pings your staff, and swaps the player's roles when you approve.</li>
+<li><strong>Character slots, respecs and retirements</strong>, all tracked for you.</li>
+<li><strong>Extras you can turn on:</strong> daily AP for hunting and mining, birthday shout-outs, and anonymous quest reviews.</li>
+</ul>
+<p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours.</p>
+
+<h2>When the Ledger joins your server</h2>
+<ul>
+<li>It starts <strong>off</strong>. It ignores every message, so nobody earns AP by accident.</li>
+<li>It posts <strong>📒 Thanks for adding the Wickhaven Ledger</strong> in your server's system channel (the one Discord uses for join messages).</li>
+<li>The only command it adds is <code>/ledger-setup</code>. Everything else appears once you turn it on.</li>
+</ul>
+
+<h2>Before you start: the Ledger's permissions</h2>
+<p>Open <strong>Server Settings → Roles</strong>, find the Ledger's role, and set these. <code>/ledger-setup check</code> tells you if anything's missing.</p>
+<div class="table-wrap"><table><thead><tr><th>Where</th><th>The Ledger needs</th><th>Why</th></tr></thead><tbody>
+<tr><td>Whole server</td><td>Manage Webhooks</td><td>To confirm a Tupper post really came from that player. Without it, Tupper posts earn no AP.</td></tr>
+<tr><td>Whole server</td><td>Manage Roles, and its role placed <strong>above</strong> your Applicant, Adventurer and Birthday roles</td><td>To give and remove those roles. Only needed if you set them.</td></tr>
+<tr><td>In-character channels</td><td>View Channel, Read Message History</td><td>To count words in RP posts.</td></tr>
+<tr><td>Character review channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open and manage private review threads.</td></tr>
+<tr><td>Staff log, birthday and quest feedback channels</td><td>View Channel, Send Messages, Embed Links</td><td>To post there.</td></tr>
+<tr><td>Hunting and mining channels</td><td>View Channel</td><td>To see Avrae confirm a hunt or a mine.</td></tr>
+</tbody></table></div>
+<div class="callout">Your <strong>review ping role</strong> must be <strong>mentionable</strong>, or the Ledger needs <strong>Mention @everyone, @here, and All Roles</strong> in the review channel. Otherwise it can't ping staff about new characters.</div>
+
+<h2>Set it up, step by step</h2>
+<div class="card"><ol class="steps">
+<li><div><h4><code>/ledger-setup view</code></h4><p>Shows every setting and what's still missing. ✅ set and working · ⚠️ set, but needs attention · ❌ required to go live · ➖ optional, not set.</p></div></li>
+<li><div><h4>Set the three required settings</h4><p><code>/ledger-setup channel setting:Staff log channel</code> (a private staff text channel)<br><code>/ledger-setup channel setting:Character review channel</code> (a text channel, not a forum)<br><code>/ledger-setup role setting:Review ping role</code> (the role pinged for new characters and respecs)</p></div></li>
+<li><div><h4>Add your staff roles</h4><p><code>/ledger-setup staff-add role:</code> for each role that should review characters and fix AP. Administrators always count as staff.</p></div></li>
+<li><div><h4>Block AP in out-of-character spaces</h4><p><code>/ledger-setup exclude-add channel:</code> for your OOC, rules, help and staff channels. Pick a whole <strong>category</strong> to block everything in it. Do this <strong>before</strong> going live: every channel the Ledger can see earns AP unless you exclude it.</p></div></li>
+<li><div><h4>Set any optional settings</h4><p>Approval roles, character directory, birthdays and so on. See the table below.</p></div></li>
+<li><div><h4><code>/ledger-setup check</code></h4><p>Lists anything the Ledger can't do yet, like a missing permission or a role placed too high. Fix each one and run it again until you see <strong>✅ The Ledger is ready</strong>.</p></div></li>
+<li><div><h4><code>/ledger-setup mode value:live</code></h4><p>Turns the Ledger on. It won't switch if a required setting is missing, and it tells you which one. Your staff log then gets <strong>📒 The Ledger is online</strong>.</p></div></li>
+</ol></div>
+
+<h2>Every setting</h2>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Set with</th><th>What it does</th></tr></thead><tbody>
+<tr><td colspan="3"><span class="tag">Core</span></td></tr>
+<tr><td><strong>Staff roles</strong></td><td><code>staff-add</code> / <code>staff-remove</code></td><td>Roles that can use staff commands and review buttons.</td></tr>
+<tr><td><strong>Review ping role</strong> ❌</td><td><code>role</code></td><td>Pinged when a character or respec is ready for review.</td></tr>
+<tr><td><strong>Staff log channel</strong> ❌</td><td><code>channel</code></td><td>Private log of AP awards, held messages, retirements and Ledger notices.</td></tr>
+<tr><td>Display name</td><td><code>text</code></td><td>Name used in welcome and birthday messages. Blank uses your Discord server name.</td></tr>
+<tr><td colspan="3"><span class="tag">Characters</span></td></tr>
+<tr><td><strong>Character review channel</strong> ❌</td><td><code>channel</code></td><td>Text channel where private review and respec threads open.</td></tr>
+<tr><td>Applicant role</td><td><code>role</code></td><td>Removed when a character is approved.</td></tr>
+<tr><td>Adventurer role</td><td><code>role</code></td><td>Added when a character is approved.</td></tr>
+<tr><td>Character directory forum</td><td><code>channel</code></td><td>Forum where approved players post their character. Linked in the approval welcome.</td></tr>
+<tr><td>Directory template link</td><td><code>text</code></td><td>Discord link to your directory template post.</td></tr>
+<tr><td>Bot commands channel</td><td><code>channel</code></td><td>Where the approval welcome tells players to run <code>!import</code>.</td></tr>
+<tr><td>Looking-for-group channel</td><td><code>channel</code></td><td>Linked in the approval welcome.</td></tr>
+<tr><td colspan="3"><span class="tag">AP</span></td></tr>
+<tr><td>No-AP channels</td><td><code>exclude-add</code> / <code>exclude-remove</code></td><td>Channels, forums or whole categories that never earn writing AP. Up to 50.</td></tr>
+<tr><td>Hunting channel</td><td><code>channel</code></td><td><code>!hunt end</code> here earns daily gathering AP. Off if blank.</td></tr>
+<tr><td>Mining channel</td><td><code>channel</code></td><td><code>!mine</code> here earns daily gathering AP. Off if blank.</td></tr>
+<tr><td colspan="3"><span class="tag">Community</span></td></tr>
+<tr><td>Birthday channel</td><td><code>channel</code></td><td>Birthday shout-outs post here. <code>/birthday</code> is off if blank.</td></tr>
+<tr><td>Birthday role</td><td><code>role</code></td><td>Given to players for the day on their birthday.</td></tr>
+<tr><td>Quest feedback forum</td><td><code>channel</code></td><td>Forum where <code>/quest</code> posts anonymous reviews. <code>/quest</code> is off if blank.</td></tr>
+<tr><td>Quest feedback audit channel</td><td><code>channel</code></td><td>Private staff channel recording who wrote each review.</td></tr>
+</tbody></table></div>
+<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. Every change is saved with who made it and when.</p>
+
+<h2>After you go live</h2>
+<h3>Let your staff use the staff commands</h3>
+<p>Discord shows the Ledger's staff slash commands to Administrators only at first. To give your staff roles access, go to <strong>Server Settings → Integrations → the Ledger</strong> and allow their roles on each staff command. Review buttons already work for anyone in your staff roles.</p>
+
+<h3>Commands your server gets</h3>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>/ledger-ap</code></td><td>Players</td><td>Today's AP, total AP, active days and words toward the next AP.</td></tr>
+<tr><td><code>/ledger-tupper</code></td><td>Players</td><td>Register Tupperbox brackets so the Ledger can match posts. Needs an approved character.</td></tr>
+<tr><td><code>/ledger-character</code></td><td>Players</td><td>Submit, resubmit, list, slots, respec and retire characters.</td></tr>
+<tr><td><code>/birthday</code></td><td>Players</td><td>Only if the birthday channel is set.</td></tr>
+<tr><td><code>/quest</code></td><td>Players</td><td>Only if the quest feedback forum is set. Run inside a quest's post.</td></tr>
+<tr><td><code>/ledger-review</code>, <code>/ledger-approve</code>, <code>/ledger-reject</code></td><td>Staff</td><td>Backups to the review thread's buttons.</td></tr>
+<tr><td><code>/ledger-adjust</code>, <code>/ledger-audit</code></td><td>Staff</td><td>Add or remove AP (−4 to +4, or credit words from a held post) with a reason, and see past fixes.</td></tr>
+<tr><td><code>/ledger-slots</code></td><td>Staff</td><td>Grant or remove bonus character slots (−2 to +2).</td></tr>
+<tr><td><code>/ledger-setup</code></td><td>Admins</td><td>Everything on this page.</td></tr>
+</tbody></table></div>
+<p>A command missing? Press <strong>Ctrl+R</strong> to refresh Discord. New commands can take a minute to appear.</p>
+
+<h3>Rules every server shares</h3>
+<ul>
+<li><strong>4 AP a day</strong> per player, resetting at <strong>midnight UTC</strong>. Words carry over between posts; words written after the cap are lost.</li>
+<li>Quotes (<code>&gt;</code>), commands, code blocks and links don't count as words. Only Tupper posts count, not a player's own account.</li>
+<li>Players start with <strong>2 character slots</strong>. The 3rd needs 30 days since first approval, 60 AP and 20 active days. The 4th needs 60 days, 120 AP and 40 active days.</li>
+<li>Birthday shout-outs post just after midnight Central time.</li>
+<li>Solo expeditions (<code>!depart</code>) run on Thaleryn only for now.</li>
+</ul>
+
+<h2>Turning the Ledger off</h2>
+<p><code>/ledger-setup mode value:off</code> stops all tracking. Saved AP, characters and settings are kept, so you can turn it back on later.</p>
+
+<h2>Troubleshooting</h2>
+<div class="table-wrap"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody>
+<tr><td>No welcome message when the Ledger joined</td><td>It couldn't post in your system channel. Just run <code>/ledger-setup view</code>.</td></tr>
+<tr><td>"Can't switch to live. Set these first…"</td><td>Set the settings it names, then try again.</td></tr>
+<tr><td>⚠️ "channel no longer exists" or "missing role"</td><td>The channel or role was deleted. Set a new one, or <code>clear</code> it.</td></tr>
+<tr><td>⚠️ "Ledger needs View Channel…"</td><td>Give the Ledger's role that permission in that channel.</td></tr>
+<tr><td>Players write but get no AP</td><td>Check Manage Webhooks, that the channel isn't on the No-AP list, and that the player has an approved character. Held posts show in the staff log.</td></tr>
+<tr><td>OOC chat is earning AP</td><td>Add that channel or its category with <code>exclude-add</code>.</td></tr>
+<tr><td>"Approved, but the Ledger couldn't change roles"</td><td>The approval still counts. Move the Ledger's role above Applicant and Adventurer, and swap the player's roles by hand this time.</td></tr>
+<tr><td>Review threads don't open, or staff aren't pinged</td><td>Run <code>/ledger-setup check</code>. It names the missing permission in the review channel.</td></tr>
+<tr><td>Anything else</td><td>Note the command, the time and the exact message, and contact Kettle.</td></tr>
+</tbody></table></div>
+<nav class="pager" aria-label="Next and previous pages"><a href="glossary.html">← Glossary</a><span></span></nav></main>
+</div></div>
+<footer class="foot"><div class="wrap"><span class="cinzel">The Chronicles of Thaleryn</span><span>Player wiki · daily limits reset at midnight UTC</span></div></footer>
+<script src="search-index.js"></script><script src="wiki.js"></script>
+</body></html>
