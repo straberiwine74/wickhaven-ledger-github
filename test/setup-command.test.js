@@ -54,6 +54,18 @@ test('quest settings only appear in quest servers', () => {
   for (const sub of setupCommand({ quests: true }).options) for (const o of sub.options ?? []) if (o.choices) assert.ok(o.choices.length <= 25, `${sub.name} has too many choices`);
 });
 
+test('RP XP settings save through rewards and reset to their defaults', async () => {
+  const store = await setup();
+  let r = await handleSetup(ix('rewards', { setting: 'rpxp_per_word', value: '0.1' }), { store });
+  assert.match(text(r), /RP XP per word\*\* → 0\.1/);
+  assert.equal((await store.get(G)).settings.rpxp_per_word, 0.1);
+  await assert.rejects(handleSetup(ix('rewards', { setting: 'rpxp_claim_anytime', value: 'maybe' }), { store }), /must be one of/);
+  await assert.rejects(handleSetup(ix('rewards', { setting: 'log_channel', value: '1' }), { store }), /isn\u2019t an RP XP setting/);
+  r = await handleSetup(ix('rewards', { setting: 'rpxp_per_word', value: 'default' }), { store });
+  assert.match(text(r), /back to its default \(0\.08\)/);
+  assert.equal((await store.get(G)).settings.rpxp_per_word, undefined);
+});
+
 test('channels, roles, staff, no-AP list, text and clear save with who changed them', async () => {
   const store = await setup();
   let r = await handleSetup(ix('channel', { setting: 'log_channel', channel: { id: LOG, type: 0 } }), { store });

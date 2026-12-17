@@ -12,9 +12,11 @@
 export const MODES = ['off', 'live'];
 
 // Discord channel type numbers: 0 text, 4 category, 5 announcement, 15 forum.
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15];
 
-// type: channel | channels | role | roles | text
+// type: channel | channels | role | roles | text | number | choice
+// default: number/choice settings only; used while the setting is unset
 // required: modes in which the setting must be set before the server can switch to that mode
 // quests: true = only shown and checked in quest-enabled servers
 // env: old .env variable imported once for Thaleryn
@@ -59,6 +61,26 @@ export const SETTINGS = [
     help: 'Optional. Forum where /quest posts anonymous reviews. /quest is off if blank.' },
   { key: 'quest_feedback_log', label: 'Quest feedback audit channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'QUEST_FEEDBACK_LOG_CHANNEL_ID',
     help: 'Optional. Private staff channel that records who wrote each review.' },
+  // RP rewards: XP banked from in-character posts. Defaults match Alluria (Arcane Clockwork).
+  // The level multiplier and gold are applied by the !ledgerxp Avrae alias (svar ledgerxp_settings).
+  { key: 'rpxp_per_word', label: 'RP XP per word', group: 'RP rewards', type: 'number', min: 0, max: 10, default: 0.08,
+    help: 'Base XP per counted word. Set this and RP XP per post to 0 to turn RP XP off.' },
+  { key: 'rpxp_per_post', label: 'RP XP per post', group: 'RP rewards', type: 'number', min: 0, max: 1000, default: 1.5,
+    help: 'Base XP added for each counted post.' },
+  { key: 'rpxp_daily_cap', label: 'RP XP daily cap', group: 'RP rewards', type: 'number', integer: true, min: 0, max: 100000, default: 1000,
+    help: 'Most base XP one player can bank per day (UTC), across all their characters. 0 = no cap.' },
+  { key: 'rpxp_min_claim', label: 'RP XP minimum claim', group: 'RP rewards', type: 'number', integer: true, min: 1, max: 100000, default: 100,
+    help: 'Base XP a character needs banked before it can be claimed.' },
+  { key: 'rpxp_max_claim', label: 'RP XP maximum claim', group: 'RP rewards', type: 'number', integer: true, min: 0, max: 1000000, default: 0,
+    help: 'Most base XP per claim. 0 = no maximum.' },
+  { key: 'rpxp_claim_anytime', label: 'RP XP claim anytime', group: 'RP rewards', type: 'choice', choices: ['off', 'on'], default: 'off',
+    help: 'off: claims open only on the reminder day (UTC). on: claims open every day.' },
+  { key: 'rpxp_reminder_day', label: 'RP XP claim day', group: 'RP rewards', type: 'choice', choices: DAYS, default: 'sunday',
+    help: 'Day (UTC) the weekly reminder posts and, with claim anytime off, the only day claims open.' },
+  { key: 'rpxp_channel', label: 'RP XP reminder channel', group: 'RP rewards', type: 'channel', channelTypes: TEXT,
+    help: 'Optional. The weekly claim reminder posts here. No reminder if blank.' },
+  { key: 'rpxp_ping_role', label: 'RP XP reminder role', group: 'RP rewards', type: 'role',
+    help: 'Optional. Role pinged by the weekly claim reminder.' },
   // Quests (quest-enabled servers only)
   { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['live'], env: 'QUEST_TEST_CHANNEL_ID',
     help: 'Staff channel where test quests can be run.' },
@@ -116,6 +138,17 @@ export function normalizeSetting(key, value) {
     if (bad.length) throw new SettingError(`${s.label} has values that aren’t Discord IDs: ${bad.join(', ')}.`);
     if (ids.length > 50) throw new SettingError(`${s.label} can hold at most 50 entries.`);
     return ids.length ? ids : null;
+  }
+  if (s.type === 'number') {
+    const n = Number(String(value).trim());
+    if (!Number.isFinite(n) || n < s.min || n > s.max) throw new SettingError(`${s.label} must be a number from ${s.min} to ${s.max}.`);
+    if (s.integer && !Number.isInteger(n)) throw new SettingError(`${s.label} must be a whole number.`);
+    return Math.round(n * 10000) / 10000;
+  }
+  if (s.type === 'choice') {
+    const c = String(value).trim().toLowerCase();
+    if (!s.choices.includes(c)) throw new SettingError(`${s.label} must be one of: ${s.choices.join(', ')}.`);
+    return c;
   }
   const text = String(value).trim();
   if (/[\r\n]/.test(text) || text.length > (s.max ?? 100)) throw new SettingError(`${s.label} must be one line of at most ${s.max ?? 100} characters.`);
@@ -251,3 +284,6 @@ export async function serverSettings(ledger, guildId) {
   try { return (await ledger?.guildConfig?.get(guildId))?.settings ?? {}; } catch { return {}; }
 }
 export async function staffRoles(ledger, guildId) { return (await serverSettings(ledger, guildId)).staff_roles ?? []; }
+
+// A setting's value, or its default while unset (number/choice settings).
+export const settingValue = (settings, key) => settings?.[key] ?? SETTING[key]?.default ?? null;

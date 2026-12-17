@@ -64,8 +64,27 @@
 <tr><td>Birthday role</td><td><code>role</code></td><td>Given to players for the day on their birthday.</td></tr>
 <tr><td>Quest feedback forum</td><td><code>channel</code></td><td>Forum where <code>/quest</code> posts anonymous reviews. <code>/quest</code> is off if blank.</td></tr>
 <tr><td>Quest feedback audit channel</td><td><code>channel</code></td><td>Private staff channel recording who wrote each review.</td></tr>
+<tr><td colspan="3"><span class="tag">RP rewards</span></td></tr>
+<tr><td>RP XP per word</td><td><code>rewards</code></td><td>Base XP per counted word. Default <strong>0.08</strong>. Set this and per post to 0 to turn RP XP off.</td></tr>
+<tr><td>RP XP per post</td><td><code>rewards</code></td><td>Base XP added for each counted post. Default <strong>1.5</strong>.</td></tr>
+<tr><td>RP XP daily cap</td><td><code>rewards</code></td><td>Most base XP one player can bank per UTC day, across their characters. Default <strong>1000</strong>; 0 = no cap.</td></tr>
+<tr><td>RP XP minimum claim</td><td><code>rewards</code></td><td>Base XP a character needs before it can be claimed. Default <strong>100</strong>.</td></tr>
+<tr><td>RP XP maximum claim</td><td><code>rewards</code></td><td>Most base XP per claim. Default <strong>0</strong> (no maximum).</td></tr>
+<tr><td>RP XP claim anytime</td><td><code>rewards</code></td><td><strong>off</strong> (default): claims open only on the claim day. <strong>on</strong>: any day.</td></tr>
+<tr><td>RP XP claim day</td><td><code>rewards</code></td><td>Day (UTC) the reminder posts and claims open. Default <strong>sunday</strong>.</td></tr>
+<tr><td>RP XP reminder channel</td><td><code>channel</code></td><td>The weekly claim reminder posts here. No reminder if blank.</td></tr>
+<tr><td>RP XP reminder role</td><td><code>role</code></td><td>Pinged by the weekly reminder. Optional.</td></tr>
 </tbody></table></div>
-<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. Every change is saved with who made it and when.</p>
+<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. RP reward numbers go back to their defaults with <code>/ledger-setup rewards value:default</code>. Every change is saved with who made it and when.</p>
+
+<h2>RP XP</h2>
+<p>Every Tupper post that counts for AP also banks <strong>base RP XP</strong> for the character it was posted as. The defaults match Alluria: 0.08 XP per word plus 1.5 per post, so a 300-word post banks 25.5 XP. RP XP has its own daily cap and doesn't use up AP.</p>
+<div class="steps"><ol>
+<li><div><h4>Install the Avrae alias</h4><p>Paste <code>avrae/ledgerxp-alias.txt</code> from the Ledger's repo as a <strong>server</strong> alias: <code>!servalias ledgerxp</code> followed by the file's contents. It has to be a server alias so the Ledger can verify it.</p></div></li>
+<li><div><h4>Optional: change the multiplier, gold or XP variable</h4><p>Defaults: gold is 20% of the XP, multipliers ×1 at level 1, ×2 at 6, ×4 at 10, ×6 at 14, ×8 at 18, and XP is kept in the <code>xp</code> cvar. To change them: <code>!svar ledgerxp_settings {"gold_percentage": 0.2, "level_multiplier": {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8}, "xp_cvar": "xp"}</code></p></div></li>
+<li><div><h4>Set the reminder channel</h4><p><code>/ledger-setup channel setting:RP XP reminder channel</code>, and optionally a role to ping.</p></div></li>
+</ol></div>
+<p>Each <code>!ledgerxp</code> result goes to your staff log as <strong>🎟️ RP XP applied</strong>. Anything that doesn't match an open claim (wrong code, wrong amount, used twice, or run from a personal copy of the alias) shows up as <strong>⚠️ RP XP needs a look</strong>, with a link to the Avrae message so staff can fix the character. Use <code>/ledger-xp-adjust</code> to correct a bank.</p>
 
 <h2>After you go live</h2>
 <h3>Let your staff use the staff commands</h3>
@@ -74,12 +93,14 @@
 <h3>Commands your server gets</h3>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>/ledger-ap</code></td><td>Players</td><td>Today's AP, total AP, active days and words toward the next AP.</td></tr>
+<tr><td><code>/ledger-xp</code></td><td>Players</td><td><code>view</code> banked RP XP per character, <code>claim</code> it (then run the <code>!ledgerxp</code> command it gives), or <code>cancel</code> an unused claim.</td></tr>
 <tr><td><code>/ledger-tupper</code></td><td>Players</td><td>Register Tupperbox brackets so the Ledger can match posts. Needs an approved character.</td></tr>
 <tr><td><code>/ledger-character</code></td><td>Players</td><td>Submit, resubmit, list, slots, respec and retire characters.</td></tr>
 <tr><td><code>/birthday</code></td><td>Players</td><td>Only if the birthday channel is set.</td></tr>
 <tr><td><code>/quest</code></td><td>Players</td><td>Only if the quest feedback forum is set. Run inside a quest's post.</td></tr>
 <tr><td><code>/ledger-review</code>, <code>/ledger-approve</code>, <code>/ledger-reject</code></td><td>Staff</td><td>Backups to the review thread's buttons.</td></tr>
 <tr><td><code>/ledger-adjust</code>, <code>/ledger-audit</code></td><td>Staff</td><td>Add or remove AP (−4 to +4, or credit words from a held post) with a reason, and see past fixes.</td></tr>
+<tr><td><code>/ledger-xp-adjust</code></td><td>Staff</td><td>Add or remove a character's banked RP XP with a reason.</td></tr>
 <tr><td><code>/ledger-slots</code></td><td>Staff</td><td>Grant or remove bonus character slots (−2 to +2).</td></tr>
 <tr><td><code>/ledger-setup</code></td><td>Admins</td><td>Everything on this page.</td></tr>
 </tbody></table></div>

@@ -16,6 +16,7 @@ import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
 import { setupCommand, handleSetup } from './setup-command.js';
+import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
 
 // Bot-wide .env values. Everything server-specific lives in each server's settings.
 // DISCORD_GUILD_ID (optional): the original server; its old .env values were imported
@@ -41,6 +42,8 @@ const guildConfig = new GuildConfigStore(pool);
 try {
   await ledger.init();
   await guildConfig.init();
+  ledger.rpxp = new RpxpStore(pool);
+  await ledger.rpxp.init();
   for (const sql of [...respecSchema, ...questFeedbackSchema, ...birthdaySchema]) await pool.query(sql);
   if (DISCORD_GUILD_ID) {
     const r = await importFromEnv(pool, DISCORD_GUILD_ID);
@@ -166,12 +169,16 @@ const publicationTimer = setInterval(() => { void publishPending(); }, 1800000);
 const settleTimer = setInterval(() => { for (const rt of liveServers()) ledger.settle(rt.guildId).catch(() => console.error('Held AP could not be settled; it stays held.')); }, 3600000);
 const runBirthdays = () => { if (!client.isReady()) return; for (const rt of liveServers()) if (rt.birthdays) rt.birthdays.run().catch(e => console.error(`Birthday check could not complete; it will try again shortly. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
 const birthdayTimer = setInterval(runBirthdays, 60 * 60000);
+// Weekly RP XP claim reminder, once on each server's claim day (UTC).
+const runRpxpReminders = () => { if (!client.isReady()) return; for (const rt of liveServers()) runReminder(rt.guildId, rt.settings, ledger.rpxp, async (channelId, p) => { const ch = await client.channels.fetch(channelId); await ch.send(p); }).catch(e => console.error(`RP XP reminder could not be posted for ${rt.guildId}; it will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
+const rpxpTimer = setInterval(runRpxpReminders, 30 * 60000);
 
 client.once(Events.ClientReady, async () => {
   console.log(`Ledger connected to ${client.guilds.cache.size} server${client.guilds.cache.size === 1 ? '' : 's'}.`);
   for (const guild of client.guilds.cache.values()) await startServer(guild, { log: true });
   void publishPending();
   runBirthdays();
+  runRpxpReminders();
 });
 client.on(Events.GuildCreate, guild => { console.log(`Joined ${guild.name} (${guild.id}).`); void startServer(guild, { log: true, joined: true }); });
 client.on(Events.GuildDelete, guild => { servers.delete(guild.id); registered.delete(guild.id); console.log(`Removed from ${guild.name ?? guild.id}.`); });
@@ -182,6 +189,11 @@ client.on(Events.InteractionCreate, async interaction => {
   const guildId = interaction.guildId;
   if (!guildId) return;
   const rt = server(guildId), off = !rt?.live.live;
+  if (interaction.isAutocomplete()) {
+    if (interaction.commandName === 'ledger-xp' && !off) await interaction.respond(await rpxpAutocomplete(interaction, ledger.rpxp).catch(() => [])).catch(() => {});
+    else await interaction.respond([]).catch(() => {});
+    return;
+  }
   if (interaction.isChatInputCommand() && interaction.commandName === 'ledger-setup') {
     try {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -276,6 +288,8 @@ client.on(Events.MessageCreate, async message => {
   if (!rt?.live.live) return;
   const guildId = message.guildId;
   void gathering(message, rt);
+  // Avrae's !ledgerxp results close RP XP claims.
+  if (AVRAE && message.author.id === AVRAE && message.embeds?.length) { handleAliasReply(message, ledger.rpxp, p => report(guildId, p)).catch(() => console.error('RP XP claim result could not be processed.')); return; }
   // Every in-character channel not excluded in the No-AP setting earns AP.
   if (!earnsWritingAP(message, rt.live, guildId)) return;
   if (message.author.bot && !message.webhookId) return;
@@ -312,10 +326,15 @@ client.on(Events.MessageCreate, async message => {
           if (result.status === 'matched') {
             const saved = await ledger.record({ guildId, playerId: result.playerId, originalId: result.originalId, proxyId: result.proxyId, words, time: message.createdTimestamp });
             const where = `[message](${link(guildId, message.channelId, result.proxyId)})`;
+            // RP XP: the same counted post banks base XP for the Tupper character it was posted as.
+            let xp = null;
+            if (!saved.ineligible && !saved.duplicate) xp = await ledger.rpxp.bank({ guildId, playerId: result.playerId, characterName: message.author.username, postId: result.proxyId, words, time: message.createdTimestamp, settings: rt.settings })
+              .catch(() => { console.error('RP XP could not be banked for a post; AP was saved.'); return null; });
             if (saved.ineligible) await report(guildId, notice('🔎 No AP: no approved character', `<@${result.playerId}> • **${words}** words • ${where}\nThis player has no approved character yet, so nothing was credited.`, 'warning'));
             // Live: log only posts that earned AP; word progress is visible in /ledger-ap.
             else if (saved.awarded) await report(guildId, payload(card({ title: '✍️ Writing saved', description: `<@${result.playerId}> • **${words}** words • ${where}`, tone: 'success', fields: [
-              { name: 'AP earned', value: `+${saved.awarded}`, inline: true }, { name: 'Today', value: `${saved.dailyAP} / 4 AP`, inline: true }, { name: 'Toward next AP', value: `${saved.remainder} / 300 words`, inline: true }] })));
+              { name: 'AP earned', value: `+${saved.awarded}`, inline: true }, { name: 'Today', value: `${saved.dailyAP} / 4 AP`, inline: true }, { name: 'Toward next AP', value: `${saved.remainder} / 300 words`, inline: true },
+              ...(xp?.credited ? [{ name: 'RP XP banked', value: `+${xp.credited} for ${message.author.username.replace(/[\*_~<>@`|]/g, '')}${xp.capped ? ' (daily cap reached)' : ''}`, inline: true }] : [])] })));
           } else if (!['untrusted-webhook', 'duplicate'].includes(result.status)) await report(guildId, notice('🔎 Message held for review', `${words} words • Reason: **${result.status}**${result.status === 'untrusted-webhook' ? '\n' + trustDetail : ''} • [message](${link(guildId, message.channelId, message.id)})\nNo player was credited and no AP was awarded.`, 'warning'));
         } catch { console.error('Ownership report or test-ledger write failed; no success claimed.'); await report(guildId, notice('Credit not confirmed', 'The database or report failed. Check `/ledger-ap` before trying again.')).catch(() => {}); }
       }, 2500);
@@ -331,5 +350,5 @@ client.on(Events.MessageDelete, async message => {
 });
 const cleanup = setInterval(() => { tracker.expire(Date.now()); for (const [id, item] of recent) if (item.expires < Date.now()) recent.delete(id); }, 30000);
 client.on(Events.Error, () => console.error('Discord connection error.'));
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
 client.login(DISCORD_TOKEN).catch(() => { console.error('Discord login failed. Check the token and enabled intents.'); process.exit(1); });

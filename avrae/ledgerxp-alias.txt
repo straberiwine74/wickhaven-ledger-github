@@ -1,0 +1,54 @@
+embed <drac2>
+# !ledgerxp <amount> <claim code>
+# Applies an RP XP claim from the Wickhaven Ledger (/ledger-xp claim) to your active character:
+# base XP x the level multiplier, plus gold. Install as a SERVER alias so the Ledger can verify it:
+#   !servalias ledgerxp <this whole file>
+# Optional server settings (defaults match Alluria):
+#   !svar ledgerxp_settings {"gold_percentage": 0.2, "level_multiplier": {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8}, "xp_cvar": "xp"}
+a = &ARGS&
+digits = "0123456789"
+okchars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+usage = "Run `/ledger-xp claim` first. It gives you the exact command, like `!ledgerxp 215 K7QF2`."
+if len(a) != 2 or not a[0] or not all([x in digits for x in a[0]]):
+    err(usage)
+base = int(a[0])
+code = a[1].upper()
+if base < 1 or base > 10000000 or len(code) != 5 or not all([x in okchars for x in code]):
+    err(usage)
+s = load_json(get_svar("ledgerxp_settings", "{}"))
+gold_pct = float(s.get("gold_percentage", 0.2))
+table = s.get("level_multiplier", {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8})
+xp_cvar = s.get("xp_cvar", "xp")
+c = character()
+lvl = c.levels.total_level
+mult = 1
+best = 0
+for k, v in table.items():
+    if int(k) <= lvl and int(k) >= best:
+        best = int(k)
+        mult = v
+xp = floor(base * mult)
+gp = floor(xp * gold_pct)
+used = load_json(c.get_cvar("ledgerxp_codes", "[]"))
+if code in used:
+    err("Claim " + code + " was already applied to " + c.name + ". Nothing was added.")
+before = int(float(c.get_cvar(xp_cvar, "0") or "0"))
+after = before + xp
+c.set_cvar(xp_cvar, str(after))
+if gp > 0:
+    c.coinpurse.modify_coins(gp=gp)
+used = (used + [code])[-50:]
+c.set_cvar("ledgerxp_codes", dump_json(used))
+need = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000]
+ready = lvl < 20 and after >= need[lvl]
+data = {"v": 1, "code": code, "base": base, "xp": xp, "gp": gp, "mult": mult, "level": lvl, "name": c.name, "player": str(ctx.author.id), "channel": str(ctx.channel.id), "invocation": str(ctx.message_id), "signature": signature(8)}
+title = c.name + " claims RP XP"
+desc = "**" + str(xp) + " XP** and **" + str(gp) + " gp** added." + ("\n🎉 That's enough XP for level " + str(lvl + 1) + "! Level up on D&D Beyond, then run `!update`." if ready else "")
+</drac2>
+-title {{dump_json(title)}}
+-desc {{dump_json(desc).replace("\\n", "\n")}}
+-f {{dump_json("Base XP|" + str(base) + "|inline")}}
+-f {{dump_json("Multiplier|×" + str(mult) + " (level " + str(lvl) + ")|inline")}}
+-f {{dump_json("XP|" + str(before) + " → " + str(after) + "|inline")}}
+-color "#3C9C63"
+-footer {{dump_json("Ledger RP XP v1 " + dump_json(data))}}

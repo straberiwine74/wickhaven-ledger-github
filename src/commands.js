@@ -5,12 +5,14 @@ import { characterCommands, handleCharacterCommand } from './character-commands.
 import { card, message, clean } from './ui.js';
 import { journalCommand, handleJournal } from './journal.js';
 import { staffRoles, serverSettings } from './guild-settings.js';
+import { rpxpCommands, RPXP_COMMANDS, handleRpxp } from './rpxp.js';
 
 const stringOption = (name, description, required = true, max_length = 80) => ({ type: 3, name, description, required, max_length });
 export const commands = [
   ...characterCommands,
   journalCommand,
   questsCommand,
+  ...rpxpCommands,
   { name: 'ledger-ap', description: 'View your AP balance and progress' },
   { name: 'ledger-tupper', description: 'Register your own Tupper brackets with the Ledger', options: [
     { type: 1, name: 'register', description: 'Add or update your own bracket registration', options: [
@@ -32,6 +34,7 @@ export const commands = [
 
 export async function handleCommand(interaction, ledger, guildId) {
   if(characterCommands.some(c=>c.name===interaction.commandName))return handleCharacterCommand(interaction,ledger,guildId);
+  if(RPXP_COMMANDS.has(interaction.commandName))return handleRpxp(interaction,ledger,guildId);
   if(interaction.commandName==='ledger-journal')return handleJournal(interaction,ledger,guildId);
   if(interaction.commandName==='ledger-quests'){const s=await serverSettings(ledger,guildId);return questCatalogue(interaction,undefined,{QUEST_CHANNEL_ID:s.quest_channel,QUEST_TEST_CHANNEL_ID:s.quest_test_channel});}
   const playerId = interaction.user.id;
