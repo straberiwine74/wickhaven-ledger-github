@@ -78,7 +78,11 @@ NAV = [
     ("Reference", [
         ("commands", "Command index"),
         ("glossary", "Glossary"),
-        ("ledger-setup", "Ledger setup (admins)"),
+    ]),
+    ("The Ledger", [
+        ("the-ledger", "Player guide"),
+        ("ledger-moderators", "Moderator guide"),
+        ("ledger-setup", "Admin setup"),
     ]),
 ]
 

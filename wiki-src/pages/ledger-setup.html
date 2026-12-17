@@ -6,9 +6,11 @@
 <li><strong>AP for writing:</strong> 1 AP per 300 words of Tupperbox posts in in-character channels, for players with an approved character.</li>
 <li><strong>Character reviews:</strong> players submit with <code>/ledger-character submit</code>. The Ledger opens a private review thread, pings your staff, and swaps the player's roles when you approve.</li>
 <li><strong>Character slots, respecs and retirements</strong>, all tracked for you.</li>
+<li><strong>RP XP:</strong> the same posts bank XP per character, which players claim and apply in Avrae with <code>!ledgerxp</code>. On by default with Alluria's rates.</li>
+<li><strong>Opt-in roles:</strong> posts that give a role when players react.</li>
 <li><strong>Extras you can turn on:</strong> daily AP for hunting and mining, birthday shout-outs, and anonymous quest reviews.</li>
 </ul>
-<p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours.</p>
+<p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours. Share the <a href="the-ledger.html">player guide</a> with your players and the <a href="ledger-moderators.html">moderator guide</a> with your staff.</p>
 
 <h2>When the Ledger joins your server</h2>
 <ul>
@@ -79,7 +81,7 @@
 
 <h2>RP XP</h2>
 <p>Every Tupper post that counts for AP also banks <strong>base RP XP</strong> for the character it was posted as. The defaults match Alluria: 0.08 XP per word plus 1.5 per post, so a 300-word post banks 25.5 XP. RP XP has its own daily cap and doesn't use up AP.</p>
-<div class="steps"><ol>
+<div class="card"><ol class="steps">
 <li><div><h4>Install the Avrae alias</h4><p>Paste <code>avrae/ledgerxp-alias.txt</code> from the Ledger's repo as a <strong>server</strong> alias: <code>!servalias ledgerxp</code> followed by the file's contents. It has to be a server alias so the Ledger can verify it.</p></div></li>
 <li><div><h4>Optional: change the multiplier, gold or XP variable</h4><p>Defaults: gold is 20% of the XP, multipliers ×1 at level 1, ×2 at 6, ×4 at 10, ×6 at 14, ×8 at 18, and XP is kept in the <code>xp</code> cvar. To change them: <code>!svar ledgerxp_settings {"gold_percentage": 0.2, "level_multiplier": {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8}, "xp_cvar": "xp"}</code></p></div></li>
 <li><div><h4>Set the reminder channel</h4><p><code>/ledger-setup channel setting:RP XP reminder channel</code>, and optionally a role to ping.</p></div></li>
@@ -88,7 +90,7 @@
 
 <h2>Opt-in posts</h2>
 <p>An opt-in post gives a role to anyone who reacts to it, and takes the role back when they remove their reaction. Each server sets up its own.</p>
-<div class="steps"><ol>
+<div class="card"><ol class="steps">
 <li><div><h4>New post</h4><p>Run <code>/ledger-optin post channel: role: text: emoji:</code>. The Ledger posts your text and adds the emoji. Leave <code>emoji</code> blank to accept <strong>any</strong> reaction. Use <code>\n</code> in the text for a new line.</p></div></li>
 <li><div><h4>Existing post</h4><p><code>/ledger-optin add message: role: emoji:</code> with the message's link (right-click → Copy Message Link). Run it again on the same message with a different emoji and role, for example 🔞 for NSFW and ⛔ for ERP.</p></div></li>
 <li><div><h4>Check or remove</h4><p><code>/ledger-optin list</code> shows every opt-in post. <code>/ledger-optin remove message: emoji:</code> stops one emoji, or every rule on the message if <code>emoji</code> is blank.</p></div></li>

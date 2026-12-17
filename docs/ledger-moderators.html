@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Ledger: moderator guide | Thaleryn Wiki</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="wiki.css"></head>
+<body><a class="skip" href="#content">Skip to content</a>
+<header class="site-head"><div class="head-inner">
+<a class="brand" href="index.html"><svg class="flame" width="30" height="36" viewBox="0 0 34 40" aria-hidden="true"><defs><radialGradient id="fl" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#fff3c9"/><stop offset=".5" stop-color="#f0b45a"/><stop offset="1" stop-color="#b5541c"/></radialGradient></defs><path d="M17 2c3 6 9 9 9 17a9 9 0 0 1-18 0c0-5 3-7 4-11 1 3 2 4 4 5-1-4 0-8 1-11z" fill="url(#fl)"/><rect x="11" y="30" width="12" height="8" rx="2" fill="#f0d4a0"/></svg><span><span class="word">THALERYN</span><span class="sub">The Chronicles · Wiki</span></span></a>
+<nav class="topnav" aria-label="Sections"><a href="index.html">Start Here</a><a href="places.html">The World</a><a href="waymeet.html">Guilds</a><a href="hunting.html">Adventuring</a><a href="downtime.html">Downtime</a><a href="commands.html">Commands</a></nav>
+<div class="search"><input id="q" type="search" placeholder="Search the wiki…" aria-label="Search the wiki" autocomplete="off"><div id="results" class="results" hidden></div></div>
+<button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="side">☰</button>
+</div></header>
+<div class="wrap"><div class="layout">
+<aside class="side" id="side"><nav aria-label="Wiki pages"><details><summary>Start here</summary><a href="index.html">Welcome to Wickhaven</a><a href="new-to-thaleryn.html">New to Thaleryn</a><a href="character-creation.html">Character creation</a><a href="table-safety.html">Table safety</a></details><details><summary>The world</summary><a href="wickhaven.html">Wickhaven &amp; the Conclave</a><a href="places.html">Places of Wickhaven</a><a href="the-ancients.html">The Ancients &amp; Elaris</a><a href="faiths.html">Faiths &amp; the Hush</a><a href="people.html">People of Wickhaven</a><a href="rumors.html">Rumors &amp; mysteries</a><a href="the-map.html">The map &amp; the Outlands</a></details><details><summary>Guilds &amp; districts</summary><a href="waymeet.html">Wayfarers · Waymeet</a><a href="high-ward.html">Magisterium · High Ward</a><a href="hammerfell.html">Hand &amp; Hammer · Hammerfell</a><a href="the-drift.html">Unbound · The Drift</a><a href="lowside.html">Lowside</a></details><details><summary>Adventuring</summary><a href="hunting.html">Hunting</a><a href="blood-pit.html">The Blood Pit</a><a href="solo-expeditions.html">Solo expeditions</a><a href="rest-and-recovery.html">Rest &amp; recovery</a></details><details><summary>Reputation</summary><a href="reputation.html">Reputation guide</a><a href="rep-standing.html">Standing, tiers &amp; the cap</a><a href="rep-guilds.html">The four guilds</a><a href="rep-earning.html">Earning rep</a><a href="rep-pledging.html">Pledging to a guild</a><a href="rep-jobs-and-training.html">Guild jobs &amp; trainers</a><a href="rep-perks.html">What standing unlocks</a><a href="rep-losing.html">Losing rep &amp; the Back Alley</a></details><details><summary>Downtime</summary><a href="downtime.html">Downtime guide</a><a href="quick-reference.html">A day of downtime</a><a href="stamina-and-tools.html">Stamina, tools &amp; journal</a><a href="locations.html">Where to go</a><a href="channels.html">Each channel at a glance</a><a href="gathering-and-fishing.html">Gathering &amp; fishing</a><a href="excavation.html">Mining, digging &amp; the Hush</a><a href="food-and-drink.html">Cooking, eating &amp; drinking</a><a href="skinning-and-crafting.html">Skinning &amp; crafting</a><a href="training-and-study.html">Training &amp; study</a><a href="the-archive.html">The Archive</a><a href="trade.html">Turning in, selling &amp; coin</a><a href="weather.html">Weather</a><a href="timers-and-resets.html">Timers &amp; resets</a></details><details><summary>Reference</summary><a href="commands.html">Command index</a><a href="glossary.html">Glossary</a></details><details open><summary>The Ledger</summary><a href="the-ledger.html">Player guide</a><a href="ledger-moderators.html" aria-current="page">Moderator guide</a><a href="ledger-setup.html">Admin setup</a></details></nav><div class="discord-widget" data-guild="1544310744571711558"><div class="dw-title">Join us on Discord</div><div class="dw-count"><span class="dw-dot" aria-hidden="true"></span><span class="dw-num">…</span> online now</div><a class="dw-join" href="#" target="_blank" rel="noopener" hidden>Join the server</a></div></aside>
+<main id="content"><div class="page-head"><div class="crumbs">The Ledger</div><h1>The Ledger: moderator guide</h1><p class="lede">For staff: how the Wickhaven Ledger works, what “working” looks like, and how to fix things for players.</p></div>
+<div class="callout"><strong>Who this is for:</strong> anyone in a Ledger <strong>staff role</strong>, plus Administrators. Staff buttons work right away. If a staff slash command is missing for you, an admin turns it on in <strong>Server Settings → Integrations → the Ledger</strong>.</div>
+
+<h2>Golden rules</h2>
+<ul>
+<li>Almost every Ledger reply is <strong>private</strong>. Ask players for a screenshot of what they saw.</li>
+<li>The Ledger never edits D&amp;D Beyond. RP XP and gold go into Avrae only when the player runs <code>!ledgerxp</code>.</li>
+<li>If the Ledger says something failed, nothing was saved unless the message says otherwise.</li>
+<li>Every staff fix needs a reason. Your name and the reason are saved.</li>
+</ul>
+
+<h2>The staff log</h2>
+<p>The Ledger posts everything worth knowing in the staff log channel:</p>
+<div class="table-wrap"><table><thead><tr><th>Card</th><th>Means</th></tr></thead><tbody>
+<tr><td>✍️ Writing saved</td><td>A post earned AP. Shows the RP XP it banked too.</td></tr>
+<tr><td>🏹 / ⛏️ Hunt or mining</td><td>Daily gathering AP, or "cap reached".</td></tr>
+<tr><td>🔎 No AP: no approved character</td><td>They wrote, but have no approved character yet. Correct.</td></tr>
+<tr><td>🔎 Message held for review</td><td>The Ledger couldn't be sure whose post it was, so it credited nobody. See <em>Held posts</em> below.</td></tr>
+<tr><td>🎟️ RP XP applied</td><td>A player's <code>!ledgerxp</code> matched their claim and closed it.</td></tr>
+<tr><td>⚠️ RP XP needs a look</td><td>A <code>!ledgerxp</code> didn't match an open claim. See <em>RP XP problems</em> below.</td></tr>
+<tr><td>⚖️ RP XP adjusted</td><td>A staff member changed a character's bank.</td></tr>
+<tr><td>📌 Opted in / out</td><td>A player reacted to, or un-reacted from, an opt-in post and got or lost its role.</td></tr>
+<tr><td>⚠️ Opt-in role not changed</td><td>The Ledger couldn't give or remove the role. Tell an admin (Manage Roles, or the Ledger's role is too low).</td></tr>
+<tr><td>🌅 Retired / 🪦 Deceased</td><td>A player retired a character. Update their directory tag.</td></tr>
+</tbody></table></div>
+
+<h2>Character reviews</h2>
+<div class="card"><ol class="steps">
+<li><div><h4>A player submits</h4><p>A private thread <strong>"Name · Pending"</strong> opens in the review channel and pings your review role. The card has the sheet, stat link, chosen set and checklist.</p></div></li>
+<li><div><h4>Review it</h4><p>Level 3; 2024 rules (legacy only where there's no 2024 option); official WotC sources only; the sheet is theirs; the stat set matches their roll; starting equipment, not gold; one uncommon magic item.</p></div></li>
+<li><div><h4>Approve</h4><p>Press <strong>Approve</strong>, add a note, type <code>APPROVE</code>. The thread becomes <strong>Approved</strong> and the player gets Adventurer (and loses Applicant). If it says it couldn't change roles, the approval still counts: swap the roles by hand and tell an admin.</p></div></li>
+<li><div><h4>Or request changes</h4><p>Press <strong>Request Changes</strong> and say what to fix. The player gets a DM and a <strong>Resubmit Changes</strong> button. Works on approved characters too, which frees their slot until re-approved.</p></div></li>
+</ol></div>
+<p>Backup commands: <code>/ledger-review player: name:</code>, <code>/ledger-approve player: name: verified:True note:</code>, <code>/ledger-reject player: name: reason:</code>.</p>
+<p><strong>Respecs</strong> (<code>/ledger-character respec</code>) open a <strong>"Name · Respec · Pending"</strong> thread with the same Approve and Request Changes buttons. The player updates their sheet only after approval.</p>
+<p><strong>Retirements:</strong> "retired" is allowed 14 days after approval, "deceased" any time. The slot frees right away. Bringing a character back is an admin decision.</p>
+
+<h2>Character slots</h2>
+<p>Players start with 2. The 3rd needs 30 days, 60 AP and 20 active days; the 4th needs 60 days, 120 AP and 40 active days. "No available character slot" on Approve means the player is full. To grant or remove bonus slots: <code>/ledger-slots player: change: reason:</code> (−2 to +2).</p>
+
+<h2>AP</h2>
+<p>Writing (1 AP per 300 Tupper words), first-time quest milestones and one gathering AP a day, capped at <strong>4 AP a day</strong>, resetting at <strong>midnight UTC</strong>. Only players with an approved character earn it.</p>
+<h3>Held posts</h3>
+<p>Reasons you'll see: <strong>ambiguous</strong> (two Tuppers at once), <strong>original-missing / deletion-missing</strong> (Tupperbox didn't clean up normally), <strong>already-matched</strong> (already credited). A webhook or permission note means the Ledger can't verify Tupperbox in that channel: tell an admin (it needs Manage Webhooks).</p>
+<h3>Fixing AP</h3>
+<ul>
+<li><code>/ledger-adjust player: words: reason:</code> credits a held post's words toward today, exactly like writing.</li>
+<li><code>/ledger-adjust player: change: reason: day:</code> adds or removes −4 to +4 AP on a day (default today).</li>
+<li><code>/ledger-audit player:</code> shows recent fixes.</li>
+</ul>
+<p>Held posts don't bank RP XP either. If you credit one, also add its XP with <code>/ledger-xp-adjust</code> (about 0.08 × words + 1.5).</p>
+
+<h2>RP XP</h2>
+<p>Each counted Tupper post banks base XP for the Tupper character it was posted as. Players claim with <code>/ledger-xp claim</code>, then run the <code>!ledgerxp</code> command it gives them. Avrae applies the level multiplier and the gold, and the Ledger checks Avrae's signed result before closing the claim.</p>
+<h3>RP XP problems</h3>
+<p>A <strong>⚠️ RP XP needs a look</strong> card means Avrae probably <em>already added</em> the XP and gold. Open the Avrae result from the card and fix the character if needed (<code>!cvar xp</code>, <code>!coins</code>).</p>
+<div class="table-wrap"><table><thead><tr><th>Reason</th><th>What happened</th></tr></thead><tbody>
+<tr><td>No claim with that code</td><td>They typed a made-up code. Remove the XP and gold it added.</td></tr>
+<tr><td>Belongs to a different player</td><td>Someone ran another player's command. Remove it from the wrong character.</td></tr>
+<tr><td>Already applied once</td><td>A reused code. The alias normally blocks this; remove the extra XP.</td></tr>
+<tr><td>Was cancelled</td><td>They cancelled the claim, then ran it anyway. The XP is in both places: take it out of the bank with <code>/ledger-xp-adjust</code>, or out of Avrae.</td></tr>
+<tr><td>XP doesn't match the claim</td><td>Edited amount. Correct the character.</td></tr>
+<tr><td>Couldn't confirm it came from the server's alias</td><td>A personal copy of the alias. Nothing was closed; correct the character.</td></tr>
+</tbody></table></div>
+<p><code>/ledger-xp-adjust player: character: change: reason:</code> adds or removes banked base XP. Use the exact Tupper name the XP is banked under.</p>
+
+<h2>Opt-in roles</h2>
+<p>Players react to an opt-in post to get its role and remove the reaction to lose it. Every change is saved and posted as <strong>📌 Opted in / out</strong>. Admins set the posts up with <code>/ledger-optin</code> (see <a href="ledger-setup.html">Ledger setup</a>). Removing a rule doesn't take roles away from people who already have them.</p>
+
+<h2>Quests, feedback and birthdays</h2>
+<ul>
+<li><strong>Solo quests:</strong> "Departure stopped" messages (needs an approved character, 0 HP, reconcile the last expedition, unfinished expedition, quest not open) are all correct. <code>/ledger-journal player:</code> lets staff read anyone's journal.</li>
+<li><strong>Quest feedback:</strong> <code>/quest</code> only works inside a quest's feedback post. The review posts anonymously; the staff audit channel records who wrote it. The post needs a <code>DM: Name</code> line for the DM to show.</li>
+<li><strong>Birthdays:</strong> shout-outs post just after midnight Central, and the Birthday role comes off the next night.</li>
+</ul>
+
+<h2>Quick troubleshooting</h2>
+<div class="table-wrap"><table><thead><tr><th>Player says</th><th>Check</th></tr></thead><tbody>
+<tr><td>"I wrote a lot but got nothing"</td><td><code>/ledger-ap</code> and <code>/ledger-xp view</code> (ask for a screenshot). Approved character? Tupper post? In-character channel? Look for a held post in the staff log.</td></tr>
+<tr><td>"My XP claim didn't confirm"</td><td>Look for a ⚠️ card. No card at all usually means they ran it as a different command or Avrae errored.</td></tr>
+<tr><td>"I submitted and nothing happened"</td><td>Ask for the private reply. "Saved, but couldn't be confirmed" means it's queued and retries every minute.</td></tr>
+<tr><td>"I can't type in my thread"</td><td>Their role needs Send Messages in Threads in the review channel. Tell an admin.</td></tr>
+<tr><td>"I reacted but got no role"</td><td>Look for ⚠️ Opt-in role not changed. Tell an admin.</td></tr>
+<tr><td>"A command is missing"</td><td>Ctrl+R. Commands can take a minute after an update.</td></tr>
+</tbody></table></div>
+<p>Anything else: note what they ran, the time and the exact message, and tell an admin.</p>
+<nav class="pager" aria-label="Next and previous pages"><a href="the-ledger.html">← Player guide</a><a href="ledger-setup.html">Admin setup →</a></nav></main>
+</div></div>
+<footer class="foot"><div class="wrap"><span class="cinzel">The Chronicles of Thaleryn</span><span>Player wiki · daily limits reset at midnight UTC</span></div></footer>
+<script src="search-index.js"></script><script src="wiki.js"></script>
+</body></html>
