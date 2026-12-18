@@ -8,7 +8,8 @@
 <li><strong>Character slots, respecs and retirements</strong>, all tracked for you.</li>
 <li><strong>RP XP:</strong> the same posts bank XP per character, which players claim and apply in Avrae with <code>!ledgerxp</code>. On by default with Alluria's rates.</li>
 <li><strong>Opt-in roles:</strong> posts that give a role when players react.</li>
-<li><strong>Extras you can turn on:</strong> daily AP for hunting and mining, birthday shout-outs, and anonymous quest reviews.</li>
+<li><strong>Scene tracking:</strong> players join scenes with <code>/scene</code> and get a DM when it's their turn or a scene goes quiet.</li>
+<li><strong>Extras you can turn on:</strong> support tickets (private threads with staff, archived with a transcript), daily AP for hunting and mining, birthday shout-outs, and anonymous quest reviews.</li>
 </ul>
 <p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours. Share the <a href="the-ledger.html">player guide</a> with your players and the <a href="ledger-moderators.html">moderator guide</a> with your staff.</p>
 
@@ -28,6 +29,8 @@
 <tr><td>Character review channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open and manage private review threads.</td></tr>
 <tr><td>Staff log, birthday and quest feedback channels</td><td>View Channel, Send Messages, Embed Links</td><td>To post there.</td></tr>
 <tr><td>Hunting and mining channels</td><td>View Channel</td><td>To see Avrae confirm a hunt or a mine.</td></tr>
+<tr><td>Ticket channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open private ticket threads.</td></tr>
+<tr><td>Ticket archive channel</td><td>View Channel, Send Messages, Embed Links, Attach Files</td><td>To save resolved tickets and their transcripts. Keep this channel <strong>staff-only</strong>.</td></tr>
 </tbody></table></div>
 <div class="callout">Your <strong>review ping role</strong> must be <strong>mentionable</strong>, or the Ledger needs <strong>Mention @everyone, @here, and All Roles</strong> in the review channel. Otherwise it can't ping staff about new characters.</div>
 
@@ -76,8 +79,14 @@
 <tr><td>RP XP claim day</td><td><code>rewards</code></td><td>Day (UTC) the reminder posts and claims open. Default <strong>sunday</strong>.</td></tr>
 <tr><td>RP XP reminder channel</td><td><code>channel</code></td><td>The weekly claim reminder posts here. No reminder if blank.</td></tr>
 <tr><td>RP XP reminder role</td><td><code>role</code></td><td>Pinged by the weekly reminder. Optional.</td></tr>
+<tr><td>Scene turn reminder (hours)</td><td><code>option</code></td><td>Hours after someone else posts before a player is DMed that it's their turn. Default <strong>24</strong>; 0 = no turn reminders.</td></tr>
+<tr><td>Scene quiet reminder (days)</td><td><code>option</code></td><td>Days without a post before everyone in the scene is DMed (repeats every that many days). Default <strong>3</strong>; 0 = off.</td></tr>
+<tr><td>Ticket channel</td><td><code>channel</code></td><td>Text channel where private ticket threads open. Tickets (and <code>/ticket</code>) are off until this and the archive are set.</td></tr>
+<tr><td>Ticket archive channel</td><td><code>channel</code></td><td>Staff-only text channel or forum where resolved tickets are saved with a transcript. A forum gives each ticket its own post.</td></tr>
+<tr><td>Open tickets per player</td><td><code>option</code></td><td>Most open tickets one player can have. Default <strong>3</strong>; 0 = no limit.</td></tr>
+<tr><td>Resolved ticket threads</td><td><code>option</code></td><td><strong>lock</strong> (default): lock and archive the thread after the transcript is saved. <strong>delete</strong>: delete it once the transcript is saved.</td></tr>
 </tbody></table></div>
-<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. RP reward numbers go back to their defaults with <code>/ledger-setup rewards value:default</code>. Every change is saved with who made it and when.</p>
+<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. RP reward numbers go back to their defaults with <code>/ledger-setup rewards value:default</code>, and scene and ticket options with <code>/ledger-setup option value:default</code>. Every change is saved with who made it and when.</p>
 
 <h2>RP XP</h2>
 <p>Every Tupper post that counts for AP also banks <strong>base RP XP</strong> for the character it was posted as. The defaults match Alluria: 0.08 XP per word plus 1.5 per post, so a 300-word post banks 25.5 XP. RP XP has its own daily cap and doesn't use up AP.</p>
@@ -87,6 +96,19 @@
 <li><div><h4>Set the reminder channel</h4><p><code>/ledger-setup channel setting:RP XP reminder channel</code>, and optionally a role to ping.</p></div></li>
 </ol></div>
 <p>Each <code>!ledgerxp</code> result goes to your staff log as <strong>🎟️ RP XP applied</strong>. Anything that doesn't match an open claim (wrong code, wrong amount, used twice, or run from a personal copy of the alias) shows up as <strong>⚠️ RP XP needs a look</strong>, with a link to the Avrae message so staff can fix the character. Use <code>/ledger-xp-adjust</code> to correct a bank.</p>
+
+<h2>Tickets</h2>
+<p>Players open a ticket, the Ledger opens a private thread with them and pings staff, and when it's resolved the Ledger saves a transcript to your staff-only archive.</p>
+<div class="card"><ol class="steps">
+<li><div><h4>Make two channels</h4><p>A <strong>ticket channel</strong> (a text channel players can see but don't need to type in) and a <strong>ticket archive</strong> (a staff-only text channel or forum). Add the ticket channel to your No-AP list with <code>/ledger-setup exclude-add</code>.</p></div></li>
+<li><div><h4>Connect them</h4><p><code>/ledger-setup channel setting:Ticket channel</code> and <code>/ledger-setup channel setting:Ticket archive channel</code>. <code>/ticket</code> appears for players once both are set. Run <code>/ledger-setup check</code>: it warns you if the archive is visible to @everyone.</p></div></li>
+<li><div><h4>Optional: ticket types</h4><p>With no types, every ticket is <strong>General help</strong> and pings your Review ping role. Add your own with <code>/ledger-tickets type-add name: ping_role: emoji: description:</code>, for example <em>Help</em>, <em>Suggestion</em> and <em>Harassment report</em> (pinging only senior staff). Once you add one, General help goes away unless you add it back. <code>/ledger-tickets types</code> lists them; <code>type-remove</code> deletes one.</p></div></li>
+<li><div><h4>Optional: a ticket panel</h4><p><code>/ledger-tickets panel channel: text:</code> posts a card with one button per type. Post it again after changing types.</p></div></li>
+</ol></div>
+<p>Staff with <strong>Manage Threads</strong> in the ticket channel can see every ticket. Anyone else only sees tickets they're added to or pinged in, so a type's ping role decides who's brought in.</p>
+
+<h2>Scenes</h2>
+<p><code>/scene</code> is on for every live server. Players join scenes in a channel or thread, and the Ledger DMs them when it's their turn and when a scene goes quiet. Change the timing with <code>/ledger-setup option setting:Scene turn reminder (hours)</code> and <code>Scene quiet reminder (days)</code>. Turns move with Tupper posts, so scenes work in any channel the Ledger can see, including No-AP channels.</p>
 
 <h2>Opt-in posts</h2>
 <p>An opt-in post gives a role to anyone who reacts to it, and takes the role back when they remove their reaction. Each server sets up its own.</p>
@@ -109,10 +131,13 @@
 <tr><td><code>/ledger-character</code></td><td>Players</td><td>Submit, resubmit, list, slots, respec and retire characters.</td></tr>
 <tr><td><code>/birthday</code></td><td>Players</td><td>Only if the birthday channel is set.</td></tr>
 <tr><td><code>/quest</code></td><td>Players</td><td>Only if the quest feedback forum is set. Run inside a quest's post.</td></tr>
+<tr><td><code>/scene</code></td><td>Players</td><td>Join, leave, list and end RP scenes; turn and quiet reminders by DM. Staff can list and end any scene.</td></tr>
+<tr><td><code>/ticket</code></td><td>Players</td><td>Only if the ticket channels are set. Open, list and resolve tickets; staff can add people and see every open ticket.</td></tr>
 <tr><td><code>/ledger-review</code>, <code>/ledger-approve</code>, <code>/ledger-reject</code></td><td>Staff</td><td>Backups to the review thread's buttons.</td></tr>
 <tr><td><code>/ledger-adjust</code>, <code>/ledger-audit</code></td><td>Staff</td><td>Add or remove AP (−4 to +4, or credit words from a held post) with a reason, and see past fixes.</td></tr>
 <tr><td><code>/ledger-xp-adjust</code></td><td>Staff</td><td>Add or remove a character's banked RP XP with a reason.</td></tr>
 <tr><td><code>/ledger-slots</code></td><td>Staff</td><td>Grant or remove bonus character slots (−2 to +2).</td></tr>
+<tr><td><code>/ledger-tickets</code></td><td>Admins</td><td>Ticket types and the ticket panel.</td></tr>
 <tr><td><code>/ledger-optin</code></td><td>Admins</td><td>Opt-in posts that give a role for reacting (post, add, remove, list).</td></tr>
 <tr><td><code>/ledger-setup</code></td><td>Admins</td><td>Everything on this page.</td></tr>
 </tbody></table></div>

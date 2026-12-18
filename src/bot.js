@@ -18,6 +18,8 @@ import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
 import { setupCommand, handleSetup } from './setup-command.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
+import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
+import { TicketStore, ticketCommand, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
 
 // Bot-wide .env values. Everything server-specific lives in each server's settings.
 // DISCORD_GUILD_ID (optional): the original server; its old .env values were imported
@@ -47,6 +49,10 @@ try {
   await ledger.rpxp.init();
   ledger.optin = new OptinStore(pool);
   await ledger.optin.init();
+  ledger.scenes = new SceneStore(pool);
+  await ledger.scenes.init();
+  ledger.tickets = new TicketStore(pool);
+  await ledger.tickets.init();
   for (const sql of [...respecSchema, ...questFeedbackSchema, ...birthdaySchema]) await pool.query(sql);
   if (DISCORD_GUILD_ID) {
     const r = await importFromEnv(pool, DISCORD_GUILD_ID);
@@ -93,6 +99,7 @@ function commandsFor(guild, rt) {
     list.push(...commands.filter(c => quests || !QUEST_COMMANDS.has(c.name)));
     if (rt.questFeedback) list.push(questFeedbackCommand);
     if (rt.birthdays) list.push(birthdayCommandFor(rt.settings.display_name || guild.name));
+    if (ticketsOn(rt.settings)) list.push(ticketCommand);
   }
   return list;
 }
@@ -123,6 +130,7 @@ async function logServer(guild, rt) {
   }
   console.log(`No-AP channels and categories: ${rt.live.excluded.size}.`);
   if (s.birthday_role) await roleLine('Birthday role', s.birthday_role);
+  console.log(`Tickets: ${ticketsOn(s) ? 'on' : 'off (set Ticket channel and Ticket archive channel)'}.`);
   console.log(`Display name: ${s.display_name || `${guild.name} (Discord server name)`}.`);
 }
 const welcomeCard = () => notice('📒 Thanks for adding the Wickhaven Ledger', 'The Ledger is **off** until it\u2019s set up. An administrator (or anyone with Manage Server) can run `/ledger-setup view` to see what to set, then `/ledger-setup mode live` to turn it on.', 'info');
@@ -175,6 +183,10 @@ const birthdayTimer = setInterval(runBirthdays, 60 * 60000);
 // Weekly RP XP claim reminder, once on each server's claim day (UTC).
 const runRpxpReminders = () => { if (!client.isReady()) return; for (const rt of liveServers()) runReminder(rt.guildId, rt.settings, ledger.rpxp, async (channelId, p) => { const ch = await client.channels.fetch(channelId); await ch.send(p); }).catch(e => console.error(`RP XP reminder could not be posted for ${rt.guildId}; it will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
 const rpxpTimer = setInterval(runRpxpReminders, 30 * 60000);
+// Scene reminders: DMs players whose turn it is, or whose scene has gone quiet.
+const runScenes = () => { if (!client.isReady()) return; for (const rt of liveServers()) runSceneReminders({ guildId: rt.guildId, serverName: rt.settings.display_name || client.guilds.cache.get(rt.guildId)?.name || 'your server', settings: rt.settings, store: ledger.scenes,
+  send: async (playerId, p) => (await client.users.fetch(playerId)).send(p) }).catch(e => console.error(`Scene reminders could not be sent for ${rt.guildId}; they will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
+const sceneTimer = setInterval(runScenes, 30 * 60000);
 
 client.once(Events.ClientReady, async () => {
   console.log(`Ledger connected to ${client.guilds.cache.size} server${client.guilds.cache.size === 1 ? '' : 's'}.`);
@@ -182,11 +194,59 @@ client.once(Events.ClientReady, async () => {
   void publishPending();
   runBirthdays();
   runRpxpReminders();
+  runScenes();
 });
 client.on(Events.GuildCreate, guild => { console.log(`Joined ${guild.name} (${guild.id}).`); void startServer(guild, { log: true, joined: true }); });
 client.on(Events.GuildDelete, guild => { servers.delete(guild.id); registered.delete(guild.id); console.log(`Removed from ${guild.name ?? guild.id}.`); });
 
 const offNotice = () => notice('The Ledger is off', 'An administrator needs to set it up and turn it on with `/ledger-setup`.', 'neutral');
+const ephemeral = p => ({ ...p, flags: MessageFlags.Ephemeral });
+// Tickets: /ticket, the panel buttons, the Resolve button and their forms.
+async function ticketInteraction(interaction, rt) {
+  const guildId = rt.guildId, store = ledger.tickets;
+  const ctx = { store, settings: rt.settings, report: p => report(guildId, p), serverName: rt.settings.display_name || interaction.guild?.name || 'this server' };
+  const answer = async p => interaction.deferred || interaction.replied ? interaction.editReply(p) : interaction.reply(ephemeral(p));
+  const off = () => answer(notice('Tickets are off', 'Ask an administrator to set the Ticket channel and Ticket archive channel with `/ledger-setup channel`.', 'neutral'));
+  try {
+    if (interaction.isChatInputCommand()) {
+      if (interaction.options.getSubcommand() === 'open') {
+        if (!ticketsOn(rt.settings)) return void await off();
+        const types = await store.types(guildId), key = interaction.options.getString('type');
+        const type = key ? types.find(t => t.type_key === key) : types.length === 1 ? types[0] : null;
+        if (key && !type) return void await answer(notice('Ticket type not found', 'Pick a type from the list.', 'neutral'));
+        if (!type) return void await interaction.reply(ephemeral(panelPayload(types, 'What kind of ticket do you want to open?')));
+        return void await interaction.showModal(openModal(type));
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      return void await interaction.editReply(await handleTicket(interaction, rt.ledger, guildId, ctx));
+    }
+    const [, action, arg] = interaction.customId.split(':');
+    if (interaction.isButton() && action === 'new') {
+      if (!ticketsOn(rt.settings)) return void await off();
+      const type = await store.type(guildId, arg);
+      if (!type) return void await answer(notice('Ticket type not found', 'That type was removed. Ask staff to post the ticket panel again.', 'neutral'));
+      return void await interaction.showModal(openModal(type));
+    }
+    if (interaction.isButton() && action === 'resolve') {
+      const t = await store.get(guildId, Number(arg));
+      if (!t || t.status !== 'open') return void await answer(notice('Already resolved', 'This ticket is already resolved or being resolved.', 'neutral'));
+      if (!await canResolve(interaction, t, rt.ledger, guildId)) return void await answer(notice('Not allowed', 'Only the player who opened this ticket or staff can resolve it.'));
+      return void await interaction.showModal(resolveModal(t.ticket_no));
+    }
+    if (!interaction.isModalSubmit()) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (action === 'open') return void await interaction.editReply(await openTicket(interaction, arg, ctx));
+    if (action === 'resolved') {
+      const t = await store.get(guildId, Number(arg));
+      if (!t) throw new UserError('That ticket wasn\u2019t found.');
+      if (!await canResolve(interaction, t, rt.ledger, guildId)) throw new UserError('Only the player who opened this ticket or staff can resolve it.');
+      return void await interaction.editReply(await resolveTicket(interaction, t, interaction.fields.getTextInputValue('note')?.trim() ?? '', ctx));
+    }
+  } catch (error) {
+    if (!(error instanceof UserError)) console.error(`Ticket action did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
+    await answer(notice('Ticket not updated', error instanceof UserError ? error.message : 'Something went wrong. Try again in a moment, or ask staff.')).catch(() => {});
+  }
+}
 client.on(Events.InteractionCreate, async interaction => {
   if (interaction.customId?.startsWith('quest:')) return;
   const guildId = interaction.guildId;
@@ -194,6 +254,8 @@ client.on(Events.InteractionCreate, async interaction => {
   const rt = server(guildId), off = !rt?.live.live;
   if (interaction.isAutocomplete()) {
     if (interaction.commandName === 'ledger-xp' && !off) await interaction.respond(await rpxpAutocomplete(interaction, ledger.rpxp).catch(() => [])).catch(() => {});
+    else if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
+    else if (['ticket', 'ledger-tickets'].includes(interaction.commandName) && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;
   }
@@ -216,6 +278,10 @@ client.on(Events.InteractionCreate, async interaction => {
     if (off || !rt.birthdays) return void interaction.reply({ ...notice('Birthdays are off', 'Ask an administrator to set them up.', 'neutral'), flags: MessageFlags.Ephemeral }).catch(() => {});
     try { await rt.birthdays.command(interaction); } catch { console.error('Birthday command could not complete.'); await interaction.reply({ ...notice('Birthday not saved', 'Try again in a moment.'), flags: MessageFlags.Ephemeral }).catch(() => {}); }
     return;
+  }
+  if (interaction.customId?.startsWith('ticket:') || (interaction.isChatInputCommand() && interaction.commandName === 'ticket')) {
+    if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
+    return void await ticketInteraction(interaction, rt);
   }
   if (interaction.isModalSubmit() && interaction.customId?.startsWith('qfb:')) {
     if (!off && rt.questFeedback) await rt.questFeedback.submit(interaction);
@@ -291,6 +357,10 @@ client.on(Events.MessageCreate, async message => {
   if (!rt?.live.live) return;
   const guildId = message.guildId;
   void gathering(message, rt);
+  // Scenes: a Tupper post whose name matches a character in the channel's scene moves the turn
+  // along (this also covers scenes in channels that don't earn AP, and NPC Tuppers).
+  if (message.webhookId && ledger.scenes.isActiveChannel(message.channelId) && !isAppReply(message))
+    ledger.scenes.recordByName({ guildId, channelId: message.channelId, name: message.author.username, messageId: message.id, time: message.createdTimestamp }).catch(() => console.error('A scene post could not be recorded.'));
   // Avrae's !ledgerxp results close RP XP claims.
   if (AVRAE && message.author.id === AVRAE && message.embeds?.length) { handleAliasReply(message, ledger.rpxp, p => report(guildId, p)).catch(() => console.error('RP XP claim result could not be processed.')); return; }
   // Every in-character channel not excluded in the No-AP setting earns AP.
@@ -327,6 +397,7 @@ client.on(Events.MessageCreate, async message => {
         const result = tracker.resolve(message.id);
         try {
           if (result.status === 'matched') {
+            ledger.scenes.recordPost({ guildId, channelId: message.channelId, playerId: result.playerId, messageId: result.proxyId, time: message.createdTimestamp }).catch(() => console.error('A scene post could not be recorded.'));
             const saved = await ledger.record({ guildId, playerId: result.playerId, originalId: result.originalId, proxyId: result.proxyId, words, time: message.createdTimestamp });
             const where = `[message](${link(guildId, message.channelId, result.proxyId)})`;
             // RP XP: the same counted post banks base XP for the Tupper character it was posted as.
@@ -353,6 +424,12 @@ for (const [event, added] of [[Events.MessageReactionAdd, true], [Events.Message
     if (!guildId || !server(guildId)?.live.live) return;
     handleReaction(reaction, user, added, ledger.optin, p => report(guildId, p)).catch(e => console.error(`Opt-in reaction could not be handled: ${e?.code ?? ''} ${e?.message ?? ''}`));
   });
+// A deleted scene thread or channel ends its scene; a deleted ticket thread closes its ticket.
+client.on(Events.ThreadDelete, thread => {
+  ledger.scenes.end({ guildId: thread.guildId, channelId: thread.id, by: 'system' }).catch(() => {});
+  ledger.tickets.closeByThread(thread.id).then(t => { if (t) return report(t.guild_id, notice(`🎫 Ticket #${t.ticket_no} closed`, `Its thread was deleted, so no transcript was saved. Opened by <@${t.player_id}>.`, 'warning')); }).catch(() => {});
+});
+client.on(Events.ChannelDelete, channel => { if (channel.guildId) ledger.scenes.end({ guildId: channel.guildId, channelId: channel.id, by: 'system' }).catch(() => {}); });
 client.on(Events.MessageDelete, async message => {
   if (!recent.has(message.id)) return;
   recent.delete(message.id);
@@ -360,5 +437,5 @@ client.on(Events.MessageDelete, async message => {
 });
 const cleanup = setInterval(() => { tracker.expire(Date.now()); for (const [id, item] of recent) if (item.expires < Date.now()) recent.delete(id); }, 30000);
 client.on(Events.Error, () => console.error('Discord connection error.'));
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
 client.login(DISCORD_TOKEN).catch(() => { console.error('Discord login failed. Check the token and enabled intents.'); process.exit(1); });

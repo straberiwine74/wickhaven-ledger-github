@@ -66,6 +66,18 @@ test('RP XP settings save through rewards and reset to their defaults', async ()
   assert.equal((await store.get(G)).settings.rpxp_per_word, undefined);
 });
 
+test('scene and ticket options save through option, not rewards', async () => {
+  const store = await setup();
+  let r = await handleSetup(ix('option', { setting: 'scene_turn_hours', value: '12' }), { store });
+  assert.match(text(r), /Scene turn reminder \(hours\)\*\* → 12/);
+  r = await handleSetup(ix('option', { setting: 'ticket_cleanup', value: 'delete' }), { store });
+  assert.equal((await store.get(G)).settings.ticket_cleanup, 'delete');
+  await assert.rejects(handleSetup(ix('option', { setting: 'rpxp_per_word', value: '1' }), { store }), /isn\u2019t a scene or ticket option/);
+  await assert.rejects(handleSetup(ix('rewards', { setting: 'scene_stale_days', value: '1' }), { store }), /isn\u2019t an RP XP setting/);
+  r = await handleSetup(ix('option', { setting: 'scene_turn_hours', value: 'default' }), { store });
+  assert.match(text(r), /back to its default \(24\)/);
+});
+
 test('channels, roles, staff, no-AP list, text and clear save with who changed them', async () => {
   const store = await setup();
   let r = await handleSetup(ix('channel', { setting: 'log_channel', channel: { id: LOG, type: 0 } }), { store });

@@ -1,4 +1,4 @@
-<!-- {"title": "The Ledger: player guide", "lede": "Everything the Wickhaven Ledger bot does for you: characters, AP, RP XP, opt-ins, birthdays and solo quests."} -->
+<!-- {"title": "The Ledger: player guide", "lede": "Everything the Wickhaven Ledger bot does for you: characters, AP, RP XP, scenes, tickets, opt-ins, birthdays and solo quests."} -->
 <div class="callout"><strong>Good to know:</strong> almost every Ledger reply is <strong>private</strong> ("Only you can see this"). If you need staff help, send them a screenshot of the reply. A slash command missing? Press <strong>Ctrl+R</strong> to refresh Discord.</div>
 
 <h2>Your characters</h2>
@@ -55,6 +55,32 @@
 <li>A reminder to claim posts every Sunday.</li>
 </ul>
 
+<h2>Scenes</h2>
+<p>Tell the Ledger who's in a scene and it keeps track of whose turn it is. When it's been a while since your partner posted, or the scene goes quiet, you get a DM: <strong>🕯️ Your scenes miss you</strong>, with a link straight back to the last post.</p>
+<div class="card"><ol class="steps">
+<li><div><h4>Join</h4><p>In the channel or thread where the scene is happening, run <code>/scene join character:</code>. The first person to join starts the scene (add <code>title:</code> to name it; otherwise it uses the channel name). Everyone else in the scene runs <code>/scene join</code> there too. Playing two characters in one scene? Join with each.</p></div></li>
+<li><div><h4>Post as usual</h4><p>Post with your Tupper. Use the same name you joined with (a first name is fine: <em>Waeren</em> matches <em>Waeren Faelax</em>).</p></div></li>
+<li><div><h4>Get nudged</h4><p>It's your turn once someone else in the scene has posted since your last post. You get a DM after <strong>24 hours</strong> of it being your turn, and everyone gets one when the scene has had no posts for <strong>3 days</strong>. (Your server may use different times.) Several scenes waiting? They come in one DM.</p></div></li>
+</ol></div>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>/scene join character: title:</code></td><td>Add one of your characters to the scene in this channel or thread. Starts the scene if there isn't one.</td></tr>
+<tr><td><code>/scene leave character:</code></td><td>Take a character out. Leave <code>character</code> blank to take out all of yours. The scene ends when nobody's left.</td></tr>
+<tr><td><code>/scene list</code></td><td>Your active scenes, who you're with, and which ones are waiting on you (✍️).</td></tr>
+<tr><td><code>/scene info</code></td><td>Who's in the scene in this channel and whose turn it is.</td></tr>
+<tr><td><code>/scene end</code></td><td>End the scene. Only the player who started it (or staff) can.</td></tr>
+<tr><td><code>/scene reminders setting:</code></td><td><strong>off</strong> stops the DMs for this server; <strong>on</strong> turns them back on.</td></tr>
+</tbody></table></div>
+<p><strong>Tips:</strong> one scene per channel or thread, so threads work best for scenes. OOC chatter from your own account doesn't move the turn, only Tupper posts do.</p>
+
+<h2>Tickets</h2>
+<p>Need staff? Open a ticket. The Ledger makes a <strong>private thread</strong> that only you and staff can see, and pings the right staff.</p>
+<ul>
+<li><code>/ticket open</code>, or click a button on your server's ticket panel. Pick the kind of ticket (for example Help, Suggestion or Report), then fill in a subject and the details.</li>
+<li>Talk with staff in the thread. When it's sorted, click <strong>Resolve</strong> or run <code>/ticket resolve</code>. Staff can resolve it too, and you'll get a DM when they do.</li>
+<li>Once a ticket is resolved, the thread closes and staff keep a copy. Need more help later? Open a new one.</li>
+<li><code>/ticket list</code> shows your tickets. You can have up to 3 open at once.</li>
+</ul>
+
 <h2>Opt-in roles</h2>
 <p>Some channels are opt-in. Find the opt-in post, read it, and react with the emoji it asks for. The Ledger gives you the role. Remove your reaction to opt back out, and the role is taken away. Opting in and out is recorded for staff.</p>
 
@@ -74,5 +100,6 @@
 <tr><td>I wrote but got no AP or XP</td><td>Check <code>/ledger-ap</code> and <code>/ledger-xp view</code>. Was it a Tupper post in an in-character channel? Is your character approved? Have you hit today's cap?</td></tr>
 <tr><td>My claim command didn't confirm</td><td>Make sure you ran the exact command the Ledger gave you, with the right character active. Then send staff a screenshot.</td></tr>
 <tr><td>I reacted but didn't get the role</td><td>Remove the reaction and add it again. Still nothing? Tell staff which post.</td></tr>
+<tr><td>I didn't get a scene reminder</td><td>Run <code>/scene list</code>: are you in the scene, and is it your turn? Check your Discord privacy settings allow DMs from server members, and that you haven't turned reminders off.</td></tr>
 <tr><td>I can't see my review thread</td><td>Only you and staff can. Check you're on the right account, or ask staff to @mention you in it.</td></tr>
 </tbody></table></div>

@@ -15,7 +15,9 @@ const ALL_CHANNEL_TYPES = [0, 4, 5, 15];
 // Built per server so quest settings only appear where quests are on.
 export function setupCommand({ quests = false } = {}) {
   const list = visible(quests);
-  const channelSettings = list.filter(s => s.type === 'channel'), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text'), rewardSettings = list.filter(s => s.type === 'number' || s.type === 'choice');
+  const channelSettings = list.filter(s => s.type === 'channel'), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text');
+  const valueSettings = list.filter(s => s.type === 'number' || s.type === 'choice');
+  const rewardSettings = valueSettings.filter(s => s.group === 'RP rewards'), optionSettings = valueSettings.filter(s => s.group !== 'RP rewards');
   const setting = (from, description = 'Which setting') => ({ type: 3, name: 'setting', description, required: true, choices: choices(from) });
   return {
     name: 'ledger-setup', description: 'Admins: set up the Ledger for this server', default_member_permissions: String(P.ManageGuild), dm_permission: false,
@@ -30,7 +32,8 @@ export function setupCommand({ quests = false } = {}) {
       { type: 1, name: 'exclude-remove', description: 'Let an excluded channel, forum or category earn AP again', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
       { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
       { type: 1, name: 'rewards', description: 'Set an RP XP number or option (unset settings use Alluria\u2019s defaults)', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
-      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !rewardSettings.includes(s)), 'Setting to clear')] },
+      { type: 1, name: 'option', description: 'Set a scene or ticket number or option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, 3, lock, delete, or default', required: true, max_length: 20 }] },
+      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s)), 'Setting to clear')] },
       { type: 1, name: 'mode', description: 'Turn the Ledger on (live) or off for this server', options: [{ type: 3, name: 'value', description: 'off or live', required: true, choices: MODES.map(m => ({ name: m, value: m })) }] }
     ]
   };
@@ -39,7 +42,7 @@ export function setupCommand({ quests = false } = {}) {
 export const canSetup = interaction => Boolean(interaction.memberPermissions?.has(P.Administrator) || interaction.memberPermissions?.has(P.ManageGuild));
 
 // Settings where the Ledger posts or reads messages, so it needs to see and send there.
-const POSTS = new Set(['rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
+const POSTS = new Set(['ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
 const READS = new Set(['hunting_channel', 'mining_channel']);
 
 // One line of status for a setting. Uses Discord's cache (no API calls).
@@ -78,7 +81,7 @@ export function setupView(config, guild, me, { quests = false } = {}) {
   const state = config.mode === 'live' ? '🟢 **Live.** AP, characters and staff tools are on.'
     : missing.length ? `⚪ **Off.** Set ${missing.map(k => `**${SETTING[k].label}**`).join(', ')}, then run \`/ledger-setup mode live\`.`
     : '⚪ **Off.** Everything required is set. Run `/ledger-setup check`, then `/ledger-setup mode live`.';
-  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text, rewards or clear' }));
+  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text, rewards, option or clear' }));
 }
 
 // Server-wide permission check, plus the review channel's thread permissions.
@@ -106,6 +109,17 @@ export function setupCheck(config, guild, me, { quests = false } = {}) {
     const ping = s.review_ping_role ? guild?.roles?.cache?.get(s.review_ping_role) : null;
     if (ping && !ping.mentionable && !review.permissionsFor?.(me)?.has(P.MentionEveryone)) problems.push(`Make <@&${ping.id}> mentionable, or allow the Ledger **Mention @everyone, @here, and All Roles** in <#${review.id}>, so reviews can ping staff.`);
   }
+  const tickets = s.ticket_channel ? guild?.channels?.cache?.get(s.ticket_channel) : null;
+  if (tickets) {
+    const lacking = me ? missingReviewPermissions(tickets, me) : [];
+    if (lacking.length) problems.push(`In <#${tickets.id}> the Ledger needs: ${lacking.join(', ')} (for ticket threads).`); else good.push(`Ticket threads: the Ledger can open them in <#${tickets.id}>`);
+  }
+  const archive = s.ticket_archive_channel ? guild?.channels?.cache?.get(s.ticket_archive_channel) : null;
+  if (archive) {
+    const everyone = guild?.roles?.everyone;
+    if (everyone && archive.permissionsFor?.(everyone)?.has(P.ViewChannel)) problems.push(`<#${archive.id}> (ticket archive) is visible to @everyone. Make it staff-only: transcripts can hold private reports.`);
+    if (me && !archive.permissionsFor?.(me)?.has(P.AttachFiles)) problems.push(`In <#${archive.id}> the Ledger needs **Attach Files** to save ticket transcripts.`);
+  }
   for (const sv of visible(quests)) {
     const line = settingStatus(sv, s[sv.key], guild, me, config.mode);
     if (line.startsWith('⚠️') || line.startsWith('❌')) problems.push(line.slice(2).trim());
@@ -131,7 +145,7 @@ export async function handleSetup(interaction, { store, quests = false, onChange
   let config = await store.get(g);
   if (sub === 'view') return setupView(config, guild, me, { quests });
   if (sub === 'check') return setupCheck(config, guild, me, { quests });
-  const key = ['channel', 'role', 'text', 'rewards', 'clear'].includes(sub) ? interaction.options.getString('setting', true) : null;
+  const key = ['channel', 'role', 'text', 'rewards', 'option', 'clear'].includes(sub) ? interaction.options.getString('setting', true) : null;
   const s = key ? SETTING[key] : null;
   if (key && (!s || (s.quests && !quests))) throw new UserError('That setting isn\u2019t available in this server.');
   let result;
@@ -165,8 +179,8 @@ export async function handleSetup(interaction, { store, quests = false, onChange
       if (s.type !== 'text') throw new UserError(`${s.label} isn\u2019t a text setting.`);
       config = await store.set(g, key, interaction.options.getString('value', true), who);
       result = saved('✅ Setting saved', `**${s.label}** → ${clean(config.settings[key])}`, config, quests);
-    } else if (sub === 'rewards') {
-      if (s.type !== 'number' && s.type !== 'choice') throw new UserError(`${s.label} isn\u2019t an RP XP setting.`);
+    } else if (sub === 'rewards' || sub === 'option') {
+      if ((s.type !== 'number' && s.type !== 'choice') || (sub === 'rewards') !== (s.group === 'RP rewards')) throw new UserError(sub === 'rewards' ? `${s.label} isn\u2019t an RP XP setting.` : `${s.label} isn\u2019t a scene or ticket option.`);
       const value = interaction.options.getString('value', true).trim();
       const reset = value.toLowerCase() === 'default';
       config = await store.set(g, key, reset ? null : value, who);

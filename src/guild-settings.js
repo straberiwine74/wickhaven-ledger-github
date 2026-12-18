@@ -81,6 +81,20 @@ export const SETTINGS = [
     help: 'Optional. The weekly claim reminder posts here. No reminder if blank.' },
   { key: 'rpxp_ping_role', label: 'RP XP reminder role', group: 'RP rewards', type: 'role',
     help: 'Optional. Role pinged by the weekly claim reminder.' },
+  // Scenes: /scene tracks who's in an RP scene and DMs players when it's their turn.
+  { key: 'scene_turn_hours', label: 'Scene turn reminder (hours)', group: 'Scenes', type: 'number', integer: true, min: 0, max: 336, default: 24,
+    help: 'Hours after someone else posts before the Ledger DMs a player that it’s their turn. 0 = no turn reminders.' },
+  { key: 'scene_stale_days', label: 'Scene quiet reminder (days)', group: 'Scenes', type: 'number', integer: true, min: 0, max: 60, default: 3,
+    help: 'Days without a post before everyone in the scene gets a reminder (repeats every this many days). 0 = off.' },
+  // Tickets: /ticket opens a private thread with staff; resolved tickets are archived.
+  { key: 'ticket_channel', label: 'Ticket channel', group: 'Tickets', type: 'channel', channelTypes: [0],
+    help: 'Text channel where the Ledger opens private ticket threads. Tickets are off until this and the archive are set.' },
+  { key: 'ticket_archive_channel', label: 'Ticket archive channel', group: 'Tickets', type: 'channel', channelTypes: [0, 15],
+    help: 'Staff-only text channel or forum where resolved tickets are saved with a transcript.' },
+  { key: 'ticket_max_open', label: 'Open tickets per player', group: 'Tickets', type: 'number', integer: true, min: 0, max: 20, default: 3,
+    help: 'Most open tickets one player can have at once. 0 = no limit.' },
+  { key: 'ticket_cleanup', label: 'Resolved ticket threads', group: 'Tickets', type: 'choice', choices: ['lock', 'delete'], default: 'lock',
+    help: 'lock: lock and archive the thread after saving the transcript. delete: delete it once the transcript is saved.' },
   // Quests (quest-enabled servers only)
   { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['live'], env: 'QUEST_TEST_CHANNEL_ID',
     help: 'Staff channel where test quests can be run.' },
