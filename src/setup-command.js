@@ -32,7 +32,7 @@ export function setupCommand({ quests = false } = {}) {
       { type: 1, name: 'exclude-remove', description: 'Let an excluded channel, forum or category earn AP again', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
       { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
       { type: 1, name: 'rewards', description: 'Set an RP XP number or option (unset settings use Alluria\u2019s defaults)', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
-      { type: 1, name: 'option', description: 'Set a scene or ticket number or option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, 3, lock, delete, or default', required: true, max_length: 20 }] },
+      { type: 1, name: 'option', description: 'Set a scene, ticket or weather option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
       { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s)), 'Setting to clear')] },
       { type: 1, name: 'mode', description: 'Turn the Ledger on (live) or off for this server', options: [{ type: 3, name: 'value', description: 'off or live', required: true, choices: MODES.map(m => ({ name: m, value: m })) }] }
     ]
@@ -42,7 +42,7 @@ export function setupCommand({ quests = false } = {}) {
 export const canSetup = interaction => Boolean(interaction.memberPermissions?.has(P.Administrator) || interaction.memberPermissions?.has(P.ManageGuild));
 
 // Settings where the Ledger posts or reads messages, so it needs to see and send there.
-const POSTS = new Set(['ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
+const POSTS = new Set(['weather_channel', 'ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
 const READS = new Set(['hunting_channel', 'mining_channel']);
 
 // One line of status for a setting. Uses Discord's cache (no API calls).
@@ -180,7 +180,7 @@ export async function handleSetup(interaction, { store, quests = false, onChange
       config = await store.set(g, key, interaction.options.getString('value', true), who);
       result = saved('✅ Setting saved', `**${s.label}** → ${clean(config.settings[key])}`, config, quests);
     } else if (sub === 'rewards' || sub === 'option') {
-      if ((s.type !== 'number' && s.type !== 'choice') || (sub === 'rewards') !== (s.group === 'RP rewards')) throw new UserError(sub === 'rewards' ? `${s.label} isn\u2019t an RP XP setting.` : `${s.label} isn\u2019t a scene or ticket option.`);
+      if ((s.type !== 'number' && s.type !== 'choice') || (sub === 'rewards') !== (s.group === 'RP rewards')) throw new UserError(sub === 'rewards' ? `${s.label} isn\u2019t an RP XP setting.` : `${s.label} isn\u2019t a scene, ticket or weather option.`);
       const value = interaction.options.getString('value', true).trim();
       const reset = value.toLowerCase() === 'default';
       config = await store.set(g, key, reset ? null : value, who);

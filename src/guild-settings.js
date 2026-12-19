@@ -4,6 +4,8 @@
 // health check, and the one-time import of Thaleryn's old .env values.
 // Nothing in the bot reads these settings yet; Step 2 swaps the .env reads over.
 //
+import { CLIMATE_KEYS, CLIMATES } from './weather-climates.js';
+
 // Bot-wide values stay in .env: DISCORD_TOKEN, DATABASE_URL, AVRAE_BOT_ID,
 // TUPPERBOX_BOT_ID, PORT, and QUEST_GUILD_IDS (owner-only quest allowlist, Step 6).
 
@@ -95,6 +97,11 @@ export const SETTINGS = [
     help: 'Most open tickets one player can have at once. 0 = no limit.' },
   { key: 'ticket_cleanup', label: 'Resolved ticket threads', group: 'Tickets', type: 'choice', choices: ['lock', 'delete'], default: 'lock',
     help: 'lock: lock and archive the thread after saving the transcript. delete: delete it once the transcript is saved.' },
+  // Weather: the day's weather posts at midnight UTC; /weather and /ledger-weather appear once the channel is set.
+  { key: 'weather_channel', label: 'Weather channel', group: 'Weather', type: 'channel', channelTypes: TEXT,
+    help: 'Optional. The day\u2019s weather posts here at midnight UTC. Weather is off if blank.' },
+  { key: 'weather_climate', label: 'Climate', group: 'Weather', type: 'choice', choices: CLIMATE_KEYS, default: 'temperate',
+    help: `What the weather is like: ${CLIMATE_KEYS.map(k => `${k} (${CLIMATES[k].basedOn})`).join(', ')}.` },
   // Quests (quest-enabled servers only)
   { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['live'], env: 'QUEST_TEST_CHANNEL_ID',
     help: 'Staff channel where test quests can be run.' },

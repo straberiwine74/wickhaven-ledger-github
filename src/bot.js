@@ -19,6 +19,7 @@ import { setupCommand, handleSetup } from './setup-command.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
+import { WeatherStore, weatherCommand, ledgerWeatherCommand, WEATHER_COMMANDS, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
 import { TicketStore, ticketCommand, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
 
 // Bot-wide .env values. Everything server-specific lives in each server's settings.
@@ -53,6 +54,8 @@ try {
   await ledger.scenes.init();
   ledger.tickets = new TicketStore(pool);
   await ledger.tickets.init();
+  ledger.weather = new WeatherStore(pool);
+  await ledger.weather.init();
   for (const sql of [...respecSchema, ...questFeedbackSchema, ...birthdaySchema]) await pool.query(sql);
   if (DISCORD_GUILD_ID) {
     const r = await importFromEnv(pool, DISCORD_GUILD_ID);
@@ -100,6 +103,7 @@ function commandsFor(guild, rt) {
     if (rt.questFeedback) list.push(questFeedbackCommand);
     if (rt.birthdays) list.push(birthdayCommandFor(rt.settings.display_name || guild.name));
     if (ticketsOn(rt.settings)) list.push(ticketCommand);
+    if (weatherOn(rt.settings)) list.push(weatherCommand, ledgerWeatherCommand);
   }
   return list;
 }
@@ -119,7 +123,7 @@ async function logServer(guild, rt) {
   for (const id of s.staff_roles ?? []) await roleLine('Staff role', id);
   const channels = [['Character review channel', 'review_channel'], ['AP log', 'log_channel'], ['Hunting channel', 'hunting_channel'], ['Mining channel', 'mining_channel'],
     ...(questsOn(guild.id) ? [['Quest channel', 'quest_channel'], ['Quest test channel', 'quest_test_channel']] : []),
-    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel']];
+    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel'], ['Weather channel', 'weather_channel']];
   for (const [label, key] of channels) {
     const id = s[key];
     if (!id) { console.log(`${label}: not set (${SETTING[key].label} setting).`); continue; }
@@ -131,6 +135,7 @@ async function logServer(guild, rt) {
   console.log(`No-AP channels and categories: ${rt.live.excluded.size}.`);
   if (s.birthday_role) await roleLine('Birthday role', s.birthday_role);
   console.log(`Tickets: ${ticketsOn(s) ? 'on' : 'off (set Ticket channel and Ticket archive channel)'}.`);
+  if (weatherOn(s)) console.log(`Weather: ${serverClimate(s)} climate.`);
   console.log(`Display name: ${s.display_name || `${guild.name} (Discord server name)`}.`);
 }
 const welcomeCard = () => notice('📒 Thanks for adding the Wickhaven Ledger', 'The Ledger is **off** until it\u2019s set up. An administrator (or anyone with Manage Server) can run `/ledger-setup view` to see what to set, then `/ledger-setup mode live` to turn it on.', 'info');
@@ -187,6 +192,19 @@ const rpxpTimer = setInterval(runRpxpReminders, 30 * 60000);
 const runScenes = () => { if (!client.isReady()) return; for (const rt of liveServers()) runSceneReminders({ guildId: rt.guildId, serverName: rt.settings.display_name || client.guilds.cache.get(rt.guildId)?.name || 'your server', settings: rt.settings, store: ledger.scenes,
   send: async (playerId, p) => (await client.users.fetch(playerId)).send(p) }).catch(e => console.error(`Scene reminders could not be sent for ${rt.guildId}; they will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
 const sceneTimer = setInterval(runScenes, 30 * 60000);
+// Daily weather: posts once per UTC day (checked every 5 minutes, so a restart catches up).
+const serverName = (guildId, settings) => settings.display_name || client.guilds.cache.get(guildId)?.name || 'Today';
+const runWeatherPosts = () => { if (!client.isReady()) return; for (const rt of liveServers()) runWeather({ guildId: rt.guildId, settings: rt.settings, store: ledger.weather, name: serverName(rt.guildId, rt.settings),
+  send: async (channelId, p) => (await client.channels.fetch(channelId)).send(p) }).catch(e => console.error(`Weather could not be posted for ${rt.guildId}; it will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
+const weatherTimer = setInterval(runWeatherPosts, 5 * 60000);
+// After forced weather changes: edit that day's post, if it went out.
+async function refreshWeatherPost(guildId, day) {
+  const rt = server(guildId), post = await ledger.weather.post(guildId, day);
+  if (!rt || !post?.message_id) return;
+  const channel = await client.channels.fetch(post.channel_id);
+  const msg = await channel.messages.fetch(post.message_id);
+  await msg.edit(payload(weatherCard(await serverWeather(ledger.weather, guildId, rt.settings, day), { name: serverName(guildId, rt.settings) })));
+}
 
 client.once(Events.ClientReady, async () => {
   console.log(`Ledger connected to ${client.guilds.cache.size} server${client.guilds.cache.size === 1 ? '' : 's'}.`);
@@ -195,6 +213,7 @@ client.once(Events.ClientReady, async () => {
   runBirthdays();
   runRpxpReminders();
   runScenes();
+  runWeatherPosts();
 });
 client.on(Events.GuildCreate, guild => { console.log(`Joined ${guild.name} (${guild.id}).`); void startServer(guild, { log: true, joined: true }); });
 client.on(Events.GuildDelete, guild => { servers.delete(guild.id); registered.delete(guild.id); console.log(`Removed from ${guild.name ?? guild.id}.`); });
@@ -272,6 +291,18 @@ client.on(Events.InteractionCreate, async interaction => {
   if (interaction.isChatInputCommand() && interaction.commandName === 'quest') {
     if (off || !rt.questFeedback) return void interaction.reply({ ...notice('Quest feedback is off', 'Ask an administrator to set it up.', 'neutral'), flags: MessageFlags.Ephemeral }).catch(() => {});
     try { await rt.questFeedback.start(interaction); } catch { console.error('Quest feedback form could not open.'); }
+    return;
+  }
+  if (interaction.isChatInputCommand() && WEATHER_COMMANDS.has(interaction.commandName)) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      if (off || !weatherOn(rt.settings)) return void await interaction.editReply(notice('Weather is off', 'Ask an administrator to set the Weather channel with `/ledger-setup channel`.', 'neutral'));
+      await interaction.editReply(await handleWeather(interaction, rt.ledger, guildId, { store: ledger.weather, name: serverName(guildId, rt.settings),
+        report: p => report(guildId, p), refreshPost: day => refreshWeatherPost(guildId, day) }));
+    } catch (error) {
+      if (!(error instanceof UserError)) console.error(`Weather command did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
+      if (interaction.deferred) await interaction.editReply(notice('Weather not updated', error instanceof UserError ? error.message : 'Something went wrong. Try again in a moment.')).catch(() => {});
+    }
     return;
   }
   if (interaction.isChatInputCommand() && interaction.commandName === 'birthday') {
@@ -437,5 +468,5 @@ client.on(Events.MessageDelete, async message => {
 });
 const cleanup = setInterval(() => { tracker.expire(Date.now()); for (const [id, item] of recent) if (item.expires < Date.now()) recent.delete(id); }, 30000);
 client.on(Events.Error, () => console.error('Discord connection error.'));
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); clearInterval(weatherTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
 client.login(DISCORD_TOKEN).catch(() => { console.error('Discord login failed. Check the token and enabled intents.'); process.exit(1); });

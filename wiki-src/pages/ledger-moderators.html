@@ -80,6 +80,15 @@
 <h2>Scenes</h2>
 <p>Players track their RP scenes with <code>/scene</code>. The Ledger DMs them when it's their turn or a scene goes quiet. Staff can see every active scene with <code>/scene list everyone:True</code> and end any scene with <code>/scene end channel:</code> (for example a dead scene, or one in the wrong place). Deleting a scene's thread or channel ends it automatically. Players who don't want DMs can run <code>/scene reminders setting:off</code>.</p>
 
+<h2>Weather</h2>
+<p>The Ledger posts the day's weather at midnight UTC. To change it for a story event (a storm rolling in during a plot, say):</p>
+<ul>
+<li><code>/ledger-weather set type: hours: reason:</code> forces that weather starting with the current 6-hour period. <code>hours</code> rounds up to whole 6-hour periods (default 6, up to 168). Today's post is edited to match, and the staff log records who set it and why.</li>
+<li>If your server uses Avrae's <code>!weather</code>, the reply gives you an <code>!svar weather_override</code> command. <strong>Run it</strong>, or Avrae keeps showing the normal weather. You need permission to use <code>!svar</code>.</li>
+<li><code>/ledger-weather clear</code> ends it early (and gives you the <code>!svar</code> command that clears Avrae's copy). <code>/ledger-weather status</code> shows the climate, today's weather and anything forced.</li>
+<li>Setting a new forced weather replaces the old one. A weather that never happens in your climate (snow in a desert) still works; the Ledger just points it out.</li>
+</ul>
+
 <h2>Quests, feedback and birthdays</h2>
 <ul>
 <li><strong>Solo quests:</strong> "Departure stopped" messages (needs an approved character, 0 HP, reconcile the last expedition, unfinished expedition, quest not open) are all correct. <code>/ledger-journal player:</code> lets staff read anyone's journal.</li>

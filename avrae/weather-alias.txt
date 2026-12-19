@@ -1,0 +1,42 @@
+embed <drac2>
+# !weather [tomorrow]
+# Shows the weather right now and for the day (or tomorrow), matching the Wickhaven Ledger's daily post.
+# Setup (once per server):
+#   1. Create the module gvar from avrae/weather-module.py:  !gvar create <whole file>   (Avrae replies with its ID)
+#      Already created? Update it instead:                   !gvar edit <ID> <whole file>
+#   2. Put that ID in the using() line below.
+#   3. Install this as a SERVER alias:                       !servalias weather <this whole file>
+#   4. Server settings. Climate must match /ledger-setup (Climate). effects is optional text per weather type:
+#      !svar weather_settings {"climate": "temperate", "effects": {"overcast": "+2 trapping on the Outlands roads"}}
+# Forced weather: staff use /ledger-weather set, which gives them the !svar weather_override command to run.
+using(wx="PASTE-WEATHER-MODULE-GVAR-ID")
+a = &ARGS&
+tomorrow = len(a) > 0 and a[0].lower() in ["tomorrow", "tmr", "next"]
+s = load_json(get_svar("weather_settings", "{}"))
+effects = s.get("effects", {})
+place = s.get("name", ctx.guild.name)
+now = wx.current()
+day = wx.today(None, 1 if tomorrow else 0)
+lines = []
+for i in range(4):
+    d = wx.describe(day["types"][i])
+    slot = wx.SLOTS[i]
+    lines.append(slot[0] + " **" + slot[1] + "**" + (" (now)" if day["slot"] == i else "") + " · " + d["emoji"] + " " + d["label"] + " · " + wx.deg(day["temps"][i]))
+def q(t):
+    return '"' + str(t).replace('"', "'") + '"'
+months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+when = ("Tomorrow, " if tomorrow else "Today, ") + months[day["date"][1] - 1] + " " + str(day["date"][2])
+title = q(wx.describe(day["types"][2])["emoji"] + " " + place + " weather: " + when)
+desc = q("\n".join(lines))
+eff = effects.get(now["key"], "Nothing")
+f1 = q("Right now|" + now["emoji"] + " **" + now["label"] + "**: " + eff + "\nChanges <t:" + str(now["ends"]) + ":R>")
+f2 = q("High|" + wx.deg(day["high"]) + "|inline")
+f3 = q("Low|" + wx.deg(day["low"]) + "|inline")
+</drac2>
+-title {{title}}
+-desc {{desc}}
+-f {{f1}}
+-f {{f2}}
+-f {{f3}}
+-color "#2E8B9A"
+-footer "The Wickhaven Ledger • Times are UTC • changes every 6 hours"
