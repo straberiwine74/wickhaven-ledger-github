@@ -15,7 +15,7 @@ export const MODES = ['off', 'live'];
 
 // Discord channel type numbers: 0 text, 4 category, 5 announcement, 15 forum.
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15];
+const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15], TEXT_OR_CATEGORY = [0, 4, 5];
 
 // type: channel | channels | role | roles | text | number | choice
 // default: number/choice settings only; used while the setting is unset
@@ -50,10 +50,12 @@ export const SETTINGS = [
   // AP
   { key: 'ap_excluded', label: 'No-AP channels', group: 'AP', type: 'channels', channelTypes: ANY_FOR_EXCLUDE, env: 'AP_EXCLUDED_IDS',
     help: 'Channels, forums or whole categories that never earn writing AP (OOC, rules, staff).' },
-  { key: 'hunting_channel', label: 'Hunting channel', group: 'AP', type: 'channel', channelTypes: TEXT, env: 'HUNTING_CHANNEL_ID',
-    help: 'Optional. !hunt end here earns daily gathering AP.' },
-  { key: 'mining_channel', label: 'Mining channel', group: 'AP', type: 'channel', channelTypes: TEXT, env: 'MINING_CHANNEL_ID',
-    help: 'Optional. !mine here earns daily gathering AP.' },
+  // Hunting and mining hold a list of channels and/or whole categories (keys kept from
+  // when each was a single channel; old single values are turned into lists on startup).
+  { key: 'hunting_channel', label: 'Hunting channels', group: 'AP', type: 'channels', channelTypes: TEXT_OR_CATEGORY, env: 'HUNTING_CHANNEL_ID',
+    help: 'Optional. Channels or whole categories where !hunt end earns daily gathering AP.' },
+  { key: 'mining_channel', label: 'Mining channels', group: 'AP', type: 'channels', channelTypes: TEXT_OR_CATEGORY, env: 'MINING_CHANNEL_ID',
+    help: 'Optional. Channels or whole categories where !mine earns daily gathering AP.' },
   // Community
   { key: 'birthday_channel', label: 'Birthday channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'BIRTHDAY_CHANNEL_ID',
     help: 'Optional. Birthday shout-outs post here. /birthday is off if blank.' },
@@ -136,7 +138,9 @@ export const guildConfigSchema = [
     old_value jsonb, new_value jsonb, created_at timestamptz NOT NULL DEFAULT now())`,
   `CREATE INDEX IF NOT EXISTS ledger_guild_config_audit_guild ON ledger_guild_config_audit (guild_id, created_at)`,
   // Step 3 retired test mode; any server still marked test is switched off.
-  `UPDATE ledger_guild_config SET mode='off', updated_at=now(), updated_by='step3-retire-test' WHERE mode='test'`
+  `UPDATE ledger_guild_config SET mode='off', updated_at=now(), updated_by='step3-retire-test' WHERE mode='test'`,
+  // Hunting and mining became channel lists: a single saved channel becomes a list of one.
+  ...['hunting_channel', 'mining_channel'].map(k => `UPDATE ledger_guild_config SET settings=jsonb_set(settings,'{${k}}',jsonb_build_array(settings->'${k}')) WHERE jsonb_typeof(settings->'${k}')='string'`)
 ];
 
 export class SettingError extends Error {}

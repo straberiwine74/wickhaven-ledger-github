@@ -104,6 +104,38 @@ test('channels, roles, staff, no-AP list, text and clear save with who changed t
   assert.ok((await store.history(G, 50)).every(h => h.changed_by === ADMIN_USER));
 });
 
+test('gathering-add and gathering-remove manage several hunting and mining channels', async () => {
+  const store = await setup();
+  await handleSetup(ix('gathering-add', { kind: 'hunting', channel: { id: TEXT, type: 0 } }), { store });
+  let r = await handleSetup(ix('gathering-add', { kind: 'hunting', channel: { id: CAT, type: 4 } }), { store });
+  assert.match(text(r), /every channel in that category/);
+  assert.match(text(r), /Hunting channels: <#1566205495742570686>, <#1566204441198203080>/);
+  await handleSetup(ix('gathering-add', { kind: 'hunting', channel: { id: TEXT, type: 0 } }), { store });
+  await handleSetup(ix('gathering-add', { kind: 'mining', channel: { id: LOG, type: 0 } }), { store });
+  await assert.rejects(handleSetup(ix('gathering-add', { kind: 'mining', channel: { id: FORUM, type: 15 } }), { store }), /text channel or a category/);
+  let c = await store.get(G);
+  assert.deepEqual([c.settings.hunting_channel, c.settings.mining_channel], [[TEXT, CAT], [LOG]]);
+  const v = text(setupView(c, guild(), guild().members.me));
+  assert.match(v, /✅ \*\*Hunting channels\*\*: <#1566205495742570686>, <#1566204441198203080> \(category\)/);
+  await assert.rejects(handleSetup(ix('gathering-remove', { kind: 'mining', channel: { id: TEXT, type: 0 } }), { store }), /isn’t in Mining channels/);
+  await handleSetup(ix('gathering-remove', { kind: 'hunting', channel: { id: TEXT, type: 0 } }), { store });
+  r = await handleSetup(ix('gathering-remove', { kind: 'mining', channel: { id: LOG, type: 0 } }), { store });
+  assert.match(text(r), /none \(mining AP is off\)/);
+  c = await store.get(G);
+  assert.deepEqual([c.settings.hunting_channel, c.settings.mining_channel], [[CAT], undefined]);
+});
+
+test('a single hunting channel saved before the change becomes a list on startup', async () => {
+  const store = await setup();
+  await store.pool.query(`INSERT INTO ledger_guild_config (guild_id,settings) VALUES ($1,$2)`, [G, JSON.stringify({ hunting_channel: TEXT, mining_channel: LOG })]);
+  await store.init();
+  store.cache.clear();
+  const c = await store.get(G);
+  assert.deepEqual([c.settings.hunting_channel, c.settings.mining_channel], [[TEXT], [LOG]]);
+  await handleSetup(ix('gathering-add', { kind: 'hunting', channel: { id: CAT, type: 4 } }), { store });
+  assert.deepEqual((await store.get(G)).settings.hunting_channel, [TEXT, CAT]);
+});
+
 test('going live is refused until required settings are set, then the server rebuilds', async () => {
   const store = await setup();
   const rebuilt = [];
@@ -126,7 +158,7 @@ test('view shows each setting’s status and what is left; check names permissio
   assert.match(v, /Off\.\*\* Everything required is set/);
   assert.match(v, /✅ \*\*Staff log channel\*\*: <#1568748181104107580>/);
   assert.match(v, /⚠️ \*\*No-AP channels\*\*: 2 channels\/categories \(1 no longer exist\)/);
-  assert.match(v, /➖ \*\*Hunting channel\*\*: not set/);
+  assert.match(v, /➖ \*\*Hunting channels\*\*: not set/);
   assert.ok(!v.includes('Quest channel'), 'no quest settings outside quest servers');
   assert.match(text(setupView({ mode: 'off', settings: {} }, guild(), null)), /❌ \*\*Character review channel\*\*: not set/);
   // Wrong channel type and missing send permission are flagged.

@@ -121,7 +121,7 @@ async function logServer(guild, rt) {
   const roleLine = async (label, id) => { const r = id ? await guild.roles.fetch(id).catch(() => null) : null; console.log(`${label}: ${r ? `${r.name} (${id})` : `NOT FOUND (${id || 'unset'})`}.`); };
   await roleLine('Moderator role for reviews', s.review_ping_role);
   for (const id of s.staff_roles ?? []) await roleLine('Staff role', id);
-  const channels = [['Character review channel', 'review_channel'], ['AP log', 'log_channel'], ['Hunting channel', 'hunting_channel'], ['Mining channel', 'mining_channel'],
+  const channels = [['Character review channel', 'review_channel'], ['AP log', 'log_channel'],
     ...(questsOn(guild.id) ? [['Quest channel', 'quest_channel'], ['Quest test channel', 'quest_test_channel']] : []),
     ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel'], ['Weather channel', 'weather_channel']];
   for (const [label, key] of channels) {
@@ -131,6 +131,11 @@ async function logServer(guild, rt) {
     if (!ch || ch.error) { console.log(`${label}: NOT VISIBLE (${id}, Discord ${ch?.error ?? 'unknown'}). Check the ${SETTING[key].label} setting and the Ledger's View Channel permission.`); continue; }
     const extra = key === 'review_channel' ? missingReviewPermissions(ch, client.user) : [];
     console.log(`${label}: #${ch.name} (${id})${extra.length ? ` MISSING ${extra.join(', ')}` : ''}.`);
+  }
+  for (const [label, kind] of [['Hunting', 'hunting'], ['Mining', 'mining']]) {
+    const names = [];
+    for (const id of rt.live[kind]) { const ch = await client.channels.fetch(id).catch(() => null); names.push(ch ? `#${ch.name}${ch.type === 4 ? ' (category)' : ''}` : `NOT VISIBLE (${id})`); }
+    console.log(`${label}: ${names.length ? names.join(', ') : 'not set'}.`);
   }
   console.log(`No-AP channels and categories: ${rt.live.excluded.size}.`);
   if (s.birthday_role) await roleLine('Birthday role', s.birthday_role);
@@ -145,7 +150,7 @@ async function startServer(guild, { log = false, joined = false } = {}) {
     const rt = await buildServer(guild.id);
     await registerCommands(guild, rt);
     if (log) await logServer(guild, rt);
-    if (rt.live.live) await report(guild.id, notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${rt.live.hunting || rt.live.mining ? '' : '\nHunting/mining AP is off: set the Hunting and Mining channels with `/ledger-setup channel`.'}`, 'success')).catch(() => console.error(`Startup notice could not be posted in ${guild.name}; check the staff log channel permissions.`));
+    if (rt.live.live) await report(guild.id, notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${rt.live.hunting.size || rt.live.mining.size ? '' : '\nHunting/mining AP is off: add channels with `/ledger-setup gathering-add`.'}`, 'success')).catch(() => console.error(`Startup notice could not be posted in ${guild.name}; check the staff log channel permissions.`));
     if (joined) await guild.systemChannel?.send(welcomeCard()).catch(() => console.log(`Welcome message could not be posted in ${guild.name}; no system channel access.`));
   } catch (e) { console.error(`Server ${guild.name} (${guild.id}) could not start. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); }
 }

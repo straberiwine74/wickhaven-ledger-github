@@ -30,11 +30,23 @@ test('live AP counts every in-character channel and forum thread, never OOC, set
 test('log, hunting and mining channels come from the server settings, not .env',()=>{
   const H='1553546407418531841',M='1554463276786647080',L='1568748181104107580';
   const fromEnvOnly=liveConfig({AP_LOG_CHANNEL_ID:L,HUNTING_CHANNEL_ID:H,MINING_CHANNEL_ID:M,AP_EXCLUDED_IDS:L});
-  assert.deepEqual([fromEnvOnly.log,fromEnvOnly.hunting,fromEnvOnly.mining,fromEnvOnly.excluded.size],[null,null,null,0],'old .env values are ignored');
-  const cfg=liveConfig({log_channel:L,hunting_channel:H,mining_channel:M},'live');
-  assert.deepEqual([cfg.log,cfg.hunting,cfg.mining],[L,H,M]);
+  assert.deepEqual([fromEnvOnly.log,fromEnvOnly.hunting.size,fromEnvOnly.mining.size,fromEnvOnly.excluded.size],[null,0,0,0],'old .env values are ignored');
+  const cfg=liveConfig({log_channel:L,hunting_channel:[H],mining_channel:[M]},'live');
+  assert.deepEqual([cfg.log,[...cfg.hunting],[...cfg.mining]],[L,[H],[M]]);
   assert.equal(gatheringKind({channelId:H},cfg),'hunting');assert.equal(gatheringKind({channelId:M},cfg),'mining');assert.equal(gatheringKind({channelId:L},cfg),null);
   assert.equal(liveConfig({log_channel:'not-an-id'}).log,null);
+});
+test('hunting and mining take several channels, whole categories, and old single values',()=>{
+  const H1='1553546407418531841',H2='1553546407418531842',CAT='1553546407418531850',M='1554463276786647080',OTHER='1554463276786647099';
+  const cfg=liveConfig({hunting_channel:[H1,H2,CAT],mining_channel:[M]},'live');
+  assert.equal(gatheringKind({channelId:H1},cfg),'hunting');assert.equal(gatheringKind({channelId:H2},cfg),'hunting');
+  // A channel in a listed category, and a thread in a listed channel.
+  assert.equal(gatheringKind({channelId:OTHER,channel:{parentId:CAT}},cfg),'hunting');
+  assert.equal(gatheringKind({channelId:'1554463276786647098',channel:{parentId:M}},cfg),'mining');
+  assert.equal(gatheringKind({channelId:OTHER,channel:{parentId:'1554463276786647097'}},cfg),null);
+  // A value saved before the change (one channel ID, not a list) still works.
+  assert.equal(gatheringKind({channelId:H1},liveConfig({hunting_channel:H1},'live')),'hunting');
+  assert.equal(liveConfig({hunting_channel:['not-an-id']}).hunting.size,0);
 });
 test('gathering commands and Avrae errors are recognised',()=>{
   assert.ok(gatheringCommand('!mine','mining'));assert.ok(gatheringCommand(' !MINE  ','mining'));assert.ok(!gatheringCommand('!mines','mining'));

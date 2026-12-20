@@ -4,10 +4,12 @@
 // Channels come from the server's settings (multi-server Step 2b):
 //   log_channel       staff-only channel for AP award / held-message cards
 //   ap_excluded       channels, forums or categories that never earn AP (OOC, setup, rules, staff)
-//   hunting_channel, mining_channel   gathering channels (1 AP/day total)
+//   hunting_channel, mining_channel   lists of gathering channels or categories (1 AP/day total)
 export function liveConfig(settings={}, mode='live') {
   const one=v=>/^\d{17,20}$/.test(v??'')?v:null;
-  return {live:mode==='live',excluded:new Set(settings.ap_excluded??[]),log:one(settings.log_channel),hunting:one(settings.hunting_channel),mining:one(settings.mining_channel)};
+  // Accepts a list or an old single-channel value.
+  const many=v=>new Set([v??[]].flat().filter(id=>one(id)));
+  return {live:mode==='live',excluded:new Set(settings.ap_excluded??[]),log:one(settings.log_channel),hunting:many(settings.hunting_channel),mining:many(settings.mining_channel)};
 }
 // A message's channel, its parent (forum or text channel for threads, or the
 // category) and the grandparent (category of a thread's forum).
@@ -22,7 +24,13 @@ export function earnsWritingAP(message,cfg,guildId) {
   // Gathering channels earn gathering AP only; Tupper posts there still count as writing.
   return true;
 }
-export const gatheringKind=(message,cfg)=>message.channelId===cfg.hunting?'hunting':message.channelId===cfg.mining?'mining':null;
+// A hunting or mining channel, a thread in one, or any channel in a listed category.
+export function gatheringKind(message,cfg) {
+  const chain=channelChain(message);
+  if(chain.some(id=>cfg.hunting.has(id))) return 'hunting';
+  if(chain.some(id=>cfg.mining.has(id))) return 'mining';
+  return null;
+}
 // Commands that use a daily gathering attempt (pinned rules): !mine, and
 // !hunt end which concludes a hunt and claims its rewards.
 export function gatheringCommand(content,kind) {

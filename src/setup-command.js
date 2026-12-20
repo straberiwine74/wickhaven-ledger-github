@@ -11,6 +11,8 @@ import { card, message, clean } from './ui.js';
 const visible = quests => SETTINGS.filter(s => quests || !s.quests);
 const choices = (list) => list.map(s => ({ name: s.label, value: s.key }));
 const ALL_CHANNEL_TYPES = [0, 4, 5, 15];
+const GATHERING = { hunting: 'hunting_channel', mining: 'mining_channel' };
+const GATHERING_CHOICES = [{ name: 'Hunting', value: 'hunting' }, { name: 'Mining', value: 'mining' }];
 
 // Built per server so quest settings only appear where quests are on.
 export function setupCommand({ quests = false } = {}) {
@@ -30,6 +32,8 @@ export function setupCommand({ quests = false } = {}) {
       { type: 1, name: 'staff-remove', description: 'Remove a role from Ledger staff', options: [{ type: 8, name: 'role', description: 'Staff role', required: true }] },
       { type: 1, name: 'exclude-add', description: 'Stop a channel, forum or whole category from earning AP', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
       { type: 1, name: 'exclude-remove', description: 'Let an excluded channel, forum or category earn AP again', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
+      { type: 1, name: 'gathering-add', description: 'Add a hunting or mining channel (or a whole category)', options: [{ type: 3, name: 'kind', description: 'Hunting or mining', required: true, choices: GATHERING_CHOICES }, { type: 7, name: 'channel', description: 'Channel or category', required: true, channel_types: [0, 4, 5] }] },
+      { type: 1, name: 'gathering-remove', description: 'Remove a hunting or mining channel or category', options: [{ type: 3, name: 'kind', description: 'Hunting or mining', required: true, choices: GATHERING_CHOICES }, { type: 7, name: 'channel', description: 'Channel or category', required: true, channel_types: [0, 4, 5] }] },
       { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
       { type: 1, name: 'rewards', description: 'Set an RP XP number or option (unset settings use Alluria\u2019s defaults)', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
       { type: 1, name: 'option', description: 'Set a scene, ticket or weather option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
@@ -57,6 +61,15 @@ export function settingStatus(s, value, guild, me, mode = 'off') {
   if (s.type === 'roles' || s.type === 'role') {
     const ids = [value].flat();
     const shown = ids.map(id => guild?.roles?.cache?.get(id) ? `<@&${id}>` : `⚠️ missing role (${id})`);
+    return `${shown.some(x => x.startsWith('⚠️')) ? '⚠️' : '✅'} **${s.label}**: ${shown.join(', ')}`;
+  }
+  if (s.type === 'channels' && READS.has(s.key)) {
+    const shown = [value].flat().map(id => {
+      const ch = guild?.channels?.cache?.get(id);
+      if (!ch) return `⚠️ missing channel (${id})`;
+      const perms = me ? ch.permissionsFor?.(me) : null;
+      return perms && !perms.has(P.ViewChannel) ? `⚠️ <#${id}> (Ledger needs View Channel)` : `<#${id}>${ch.type === 4 ? ' (category)' : ''}`;
+    });
     return `${shown.some(x => x.startsWith('⚠️')) ? '⚠️' : '✅'} **${s.label}**: ${shown.join(', ')}`;
   }
   if (s.type === 'channels') {
@@ -175,6 +188,18 @@ export async function handleSetup(interaction, { store, quests = false, onChange
       const next = sub === 'exclude-add' ? [...new Set([...current, ch.id])] : current.filter(id => id !== ch.id);
       config = await store.set(g, 'ap_excluded', next, who);
       result = saved('✅ No-AP list updated', `${sub === 'exclude-add' ? `<#${ch.id}> no longer earns AP${ch.type === 4 ? ', nor does anything in that category' : ''}.` : `<#${ch.id}> can earn AP again.`}\nNo-AP entries: ${(config.settings.ap_excluded ?? []).length}`, config, quests);
+    } else if (sub === 'gathering-add' || sub === 'gathering-remove') {
+      const kind = interaction.options.getString('kind', true), gk = GATHERING[kind];
+      if (!gk) throw new UserError('Choose hunting or mining.');
+      const ch = interaction.options.getChannel('channel', true);
+      if (!SETTING[gk].channelTypes.includes(ch.type)) throw new UserError(`${SETTING[gk].label} need a text channel or a category.`);
+      const current = [config.settings[gk] ?? []].flat();
+      if (sub === 'gathering-remove' && !current.includes(ch.id)) throw new UserError(`<#${ch.id}> isn\u2019t in ${SETTING[gk].label}.`);
+      const next = sub === 'gathering-add' ? [...new Set([...current, ch.id])] : current.filter(id => id !== ch.id);
+      config = await store.set(g, gk, next, who);
+      const list = [config.settings[gk] ?? []].flat();
+      const cmd = kind === 'hunting' ? '`!hunt end`' : '`!mine`';
+      result = saved(`✅ ${SETTING[gk].label} updated`, `${sub === 'gathering-add' ? `${cmd} in <#${ch.id}>${ch.type === 4 ? ' (and every channel in that category)' : ''} now earns daily gathering AP.` : `<#${ch.id}> no longer earns ${kind} AP.`}\n${SETTING[gk].label}: ${list.map(id => `<#${id}>`).join(', ') || `none (${kind} AP is off)`}`, config, quests);
     } else if (sub === 'text') {
       if (s.type !== 'text') throw new UserError(`${s.label} isn\u2019t a text setting.`);
       config = await store.set(g, key, interaction.options.getString('value', true), who);
