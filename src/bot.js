@@ -15,7 +15,9 @@ import { Birthdays, birthdayCommandFor, birthdaySchema } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
-import { setupCommand, handleSetup } from './setup-command.js';
+import { setupCommand, handleSetup, canSetup, saveApprovalForm } from './setup-command.js';
+import { approvalForm, APPROVAL_FORM } from './approval-welcome.js';
+import { AlertStore, AlertWatcher, alertsAutocomplete, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
@@ -56,6 +58,11 @@ try {
   await ledger.tickets.init();
   ledger.weather = new WeatherStore(pool);
   await ledger.weather.init();
+  const alertStore = new AlertStore(pool);
+  await alertStore.init();
+  ledger.alerts = new AlertWatcher({ store: alertStore,
+    send: async (playerId, p) => (await client.users.fetch(playerId)).send(p),
+    serverName: guildId => server(guildId)?.settings.display_name || client.guilds.cache.get(guildId)?.name || 'your server' });
   for (const sql of [...respecSchema, ...questFeedbackSchema, ...birthdaySchema]) await pool.query(sql);
   if (DISCORD_GUILD_ID) {
     const r = await importFromEnv(pool, DISCORD_GUILD_ID);
@@ -99,7 +106,7 @@ async function buildServer(guildId) {
 function commandsFor(guild, rt) {
   const quests = questsOn(guild.id), list = [setupCommand({ quests })];
   if (rt.config.mode === 'live') {
-    list.push(...commands.filter(c => quests || !QUEST_COMMANDS.has(c.name)));
+    list.push(...commands.filter(c => (quests || !QUEST_COMMANDS.has(c.name)) && (c.name !== 'alerts' || alertsOn(rt.settings))));
     if (rt.questFeedback) list.push(questFeedbackCommand);
     if (rt.birthdays) list.push(birthdayCommandFor(rt.settings.display_name || guild.name));
     if (ticketsOn(rt.settings)) list.push(ticketCommand);
@@ -280,16 +287,35 @@ client.on(Events.InteractionCreate, async interaction => {
     if (interaction.commandName === 'ledger-xp' && !off) await interaction.respond(await rpxpAutocomplete(interaction, ledger.rpxp).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
     else if (['ticket', 'ledger-tickets'].includes(interaction.commandName) && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
+    else if (interaction.commandName === 'alerts' && !off) await interaction.respond(alertsAutocomplete(interaction, ledger.alerts.store)).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;
   }
   if (interaction.isChatInputCommand() && interaction.commandName === 'ledger-setup') {
+    // A form has to be the first reply, so the approval DM editor opens before anything is deferred.
+    if (interaction.options.getSubcommand() === 'approval-dm' && interaction.options.getString('action') === 'edit' && canSetup(interaction)) {
+      try { await interaction.showModal(await approvalForm(client, interaction.guild, (await guildConfig.get(guildId)).settings)); }
+      catch (error) { console.error(`Approval DM form could not open: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`); await interaction.reply(ephemeral(notice('Form not opened', 'Try again in a moment.'))).catch(() => {}); }
+      return;
+    }
     try {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await interaction.editReply(await handleSetup(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer }));
     } catch (error) {
       console.error(`Ledger setup did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
       if (interaction.deferred) await interaction.editReply(notice('Setup not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup view` to see what was saved.')).catch(() => {});
+    }
+    return;
+  }
+  if (interaction.isModalSubmit() && interaction.customId === APPROVAL_FORM) {
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await interaction.editReply(await saveApprovalForm(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer }));
+    } catch (error) {
+      if (!(error instanceof UserError)) console.error(`Approval DM could not be saved: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`);
+      // Hand the text back so nothing typed is lost.
+      if (interaction.deferred) await interaction.editReply(payload([notice('Approval DM not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup approval-dm` with Preview to see what was saved.').embeds[0],
+        card({ title: 'What you wrote (copy it before trying again)', description: interaction.fields.getTextInputValue('body'), tone: 'neutral' })])).catch(() => {});
     }
     return;
   }
@@ -393,6 +419,8 @@ client.on(Events.MessageCreate, async message => {
   if (!rt?.live.live) return;
   const guildId = message.guildId;
   void gathering(message, rt);
+  // Keyword alerts (/alerts) watch every channel the Ledger can see, including No-AP ones.
+  if (alertsOn(rt.settings)) ledger.alerts.handle(message).catch(e => console.error(`A keyword alert could not be checked: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`));
   // Scenes: a Tupper post whose name matches a character in the channel's scene moves the turn
   // along (this also covers scenes in channels that don't earn AP, and NPC Tuppers).
   if (message.webhookId && ledger.scenes.isActiveChannel(message.channelId) && !isAppReply(message))
@@ -467,11 +495,12 @@ client.on(Events.ThreadDelete, thread => {
 });
 client.on(Events.ChannelDelete, channel => { if (channel.guildId) ledger.scenes.end({ guildId: channel.guildId, channelId: channel.id, by: 'system' }).catch(() => {}); });
 client.on(Events.MessageDelete, async message => {
+  ledger.alerts.deleted(message.id);
   if (!recent.has(message.id)) return;
   recent.delete(message.id);
   tracker.deleted(message.id);
 });
 const cleanup = setInterval(() => { tracker.expire(Date.now()); for (const [id, item] of recent) if (item.expires < Date.now()) recent.delete(id); }, 30000);
 client.on(Events.Error, () => console.error('Discord connection error.'));
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); clearInterval(weatherTimer); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); clearInterval(weatherTimer); ledger.alerts.close(); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
 client.login(DISCORD_TOKEN).catch(() => { console.error('Discord login failed. Check the token and enabled intents.'); process.exit(1); });

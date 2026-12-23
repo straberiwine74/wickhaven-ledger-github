@@ -8,6 +8,7 @@ import { staffRoles, serverSettings } from './guild-settings.js';
 import { rpxpCommands, RPXP_COMMANDS, handleRpxp } from './rpxp.js';
 import { optinCommand, handleOptin } from './reaction-roles.js';
 import { sceneCommand, handleScene } from './scenes.js';
+import { alertsCommand, handleAlerts } from './alerts.js';
 import { ticketAdminCommand, handleTicketAdmin } from './tickets.js';
 
 const stringOption = (name, description, required = true, max_length = 80) => ({ type: 3, name, description, required, max_length });
@@ -18,6 +19,7 @@ export const commands = [
   ...rpxpCommands,
   optinCommand,
   sceneCommand,
+  alertsCommand,
   ticketAdminCommand,
   { name: 'ledger-ap', description: 'View your AP balance and progress' },
   { name: 'ledger-tupper', description: 'Register your own Tupper brackets with the Ledger', options: [
@@ -42,6 +44,7 @@ export async function handleCommand(interaction, ledger, guildId) {
   if(characterCommands.some(c=>c.name===interaction.commandName))return handleCharacterCommand(interaction,ledger,guildId);
   if(interaction.commandName==='ledger-optin')return handleOptin(interaction,ledger.optin,guildId);
   if(interaction.commandName==='scene')return handleScene(interaction,ledger,guildId,{settings:await serverSettings(ledger,guildId)});
+  if(interaction.commandName==='alerts')return handleAlerts(interaction,ledger.alerts,guildId,await serverSettings(ledger,guildId));
   if(interaction.commandName==='ledger-tickets')return handleTicketAdmin(interaction,ledger.tickets,guildId);
   if(RPXP_COMMANDS.has(interaction.commandName))return handleRpxp(interaction,ledger,guildId);
   if(interaction.commandName==='ledger-journal')return handleJournal(interaction,ledger,guildId);

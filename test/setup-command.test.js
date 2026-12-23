@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { PermissionFlagsBits as P } from 'discord.js';
 import { GuildConfigStore } from '../src/guild-settings.js';
-import { setupCommand, handleSetup, setupView, setupCheck, canSetup, settingStatus } from '../src/setup-command.js';
+import { setupCommand, handleSetup, saveApprovalForm, setupView, setupCheck, canSetup, settingStatus } from '../src/setup-command.js';
 import { SETTING } from '../src/guild-settings.js';
 
 const G = '1566203164464513104', TEXT = '1566205495742570686', FORUM = '1566463751274758184', CAT = '1566204441198203080', LOG = '1568748181104107580';
@@ -72,7 +72,7 @@ test('scene and ticket options save through option, not rewards', async () => {
   assert.match(text(r), /Scene turn reminder \(hours\)\*\* → 12/);
   r = await handleSetup(ix('option', { setting: 'ticket_cleanup', value: 'delete' }), { store });
   assert.equal((await store.get(G)).settings.ticket_cleanup, 'delete');
-  await assert.rejects(handleSetup(ix('option', { setting: 'rpxp_per_word', value: '1' }), { store }), /isn\u2019t a scene, ticket or weather option/);
+  await assert.rejects(handleSetup(ix('option', { setting: 'rpxp_per_word', value: '1' }), { store }), /isn\u2019t a scene, alert, ticket or weather option/);
   await assert.rejects(handleSetup(ix('rewards', { setting: 'scene_stale_days', value: '1' }), { store }), /isn\u2019t an RP XP setting/);
   r = await handleSetup(ix('option', { setting: 'scene_turn_hours', value: 'default' }), { store });
   assert.match(text(r), /back to its default \(24\)/);
@@ -169,4 +169,22 @@ test('view shows each setting’s status and what is left; check names permissio
   assert.match(ok, /1 thing to fix/); // the deleted no-AP channel
   const bad = text(setupCheck(await store.get(G), guild({ meBits: [P.ViewChannel, P.SendMessages, P.EmbedLinks], top: 3 }), guild({ meBits: [P.ViewChannel, P.SendMessages, P.EmbedLinks], top: 3 }).members.me));
   assert.match(bad, /Manage Webhooks/); assert.match(bad, /Manage Roles/); assert.match(bad, /above\*\* <@&1553524532873134210>/);
+});
+
+test('approval DM: saved from the form, previewed, reset, and admins only', async () => {
+  const store = await setup(), rebuilt = [];
+  const client = { guilds: { fetch: async () => guild() } };
+  const form = (body, admin = true) => ({ ...ix('x', {}, { admin }), client, fields: { getTextInputValue: k => k === 'title' ? 'Hail {character}' : body } });
+  await assert.rejects(saveApprovalForm(form('hi', false), { store }), /Only administrators/);
+  let r = await saveApprovalForm(form('Line one\r\n\r\nWelcome to {server}'), { store, onChange: async g => rebuilt.push(g) });
+  assert.deepEqual((await store.get(G)).settings.approval_dm, { title: 'Hail {character}', body: 'Line one\n\nWelcome to {server}' });
+  assert.deepEqual(rebuilt, [G]);
+  assert.equal(r.embeds[1].title, 'Hail Lira Moonclaw'); assert.match(r.embeds[1].description, /Welcome to Moonfall/);
+  assert.match(text(setupView(await store.get(G), guild(), guild().members.me)), /Approval DM\*\*: custom message/);
+  await assert.rejects(saveApprovalForm(form('x'.repeat(4001)), { store }), /too long/);
+  r = await handleSetup({ ...ix('approval-dm', { action: 'preview' }), client }, { store });
+  assert.equal(r.embeds[1].title, 'Hail Lira Moonclaw');
+  await handleSetup({ ...ix('approval-dm', { action: 'reset' }), client }, { store });
+  assert.equal((await store.get(G)).settings.approval_dm, undefined);
+  assert.equal((await store.history(G)).length, 2, 'the old wording stays in the history');
 });

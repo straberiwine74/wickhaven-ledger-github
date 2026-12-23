@@ -95,6 +95,9 @@
 <h2>Scenes</h2>
 <p>Players track their RP scenes with <code>/scene</code>. The Ledger DMs them when it's their turn or a scene goes quiet. Staff can see every active scene with <code>/scene list everyone:True</code> and end any scene with <code>/scene end channel:</code> (for example a dead scene, or one in the wrong place). Deleting a scene's thread or channel ends it automatically. Players who don't want DMs can run <code>/scene reminders setting:off</code>.</p>
 
+<h2>Keyword alerts</h2>
+<p>Players use <code>/alerts</code> to get a DM when someone says a name or word they chose. Capitals have to match, and only whole words count. Alerts only come from channels that player can already see, so staff channels, tickets and review threads stay private. Lists are private: staff can't see another player's words. An admin can turn alerts off for the whole server.</p>
+
 <h2>Weather</h2>
 <p>The Ledger posts the day's weather at midnight UTC. To change it for a story event (a storm rolling in during a plot, say):</p>
 <ul>
@@ -120,6 +123,7 @@
 <tr><td>"I reacted but got no role"</td><td>Look for ⚠️ Opt-in role not changed. Tell an admin.</td></tr>
 <tr><td>"I can't open a ticket"</td><td>They may already have the maximum open tickets (<code>/ticket list</code>). "Tickets are off" means an admin still needs to set the ticket channels.</td></tr>
 <tr><td>"My scene reminders aren't coming"</td><td>Ask for <code>/scene list</code>. They must be in the scene and post with a Tupper whose name matches the character they joined with. DMs from server members must be allowed.</td></tr>
+<tr><td>"I'm not getting keyword alerts"</td><td>Ask for <code>/alerts list</code>. Capitals must match exactly, and DMs from server members must be allowed. Their own posts never alert them.</td></tr>
 <tr><td>"A command is missing"</td><td>Ctrl+R. Commands can take a minute after an update.</td></tr>
 </tbody></table></div>
 <p>Anything else: note what they ran, the time and the exact message, and tell an admin.</p>

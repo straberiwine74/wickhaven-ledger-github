@@ -14,7 +14,7 @@ const setup = async () => {
 test('every setting has a unique key, a known type, a group and help text', () => {
   assert.equal(new Set(SETTINGS.map(s => s.key)).size, SETTINGS.length);
   for (const s of SETTINGS) {
-    assert.ok(['channel', 'channels', 'role', 'roles', 'text', 'number', 'choice'].includes(s.type), s.key);
+    assert.ok(['channel', 'channels', 'role', 'roles', 'text', 'number', 'choice', 'form'].includes(s.type), s.key);
     assert.ok(s.label && s.group && s.help, s.key);
     if (s.type.startsWith('channel')) assert.ok(s.channelTypes?.length, `${s.key} needs channelTypes`);
     if (s.type === 'number' || s.type === 'choice') assert.ok(s.default !== undefined, `${s.key} needs a default`);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 const digest = text => createHash('sha256').update(text.trim()).digest('hex');
 // Tupperbox shows replies as a quote block above the post; the original has none.
-const stripReplyQuote = text => text.replace(/^(?:[ \t]*>[^\n]*(?:\n|$))+/, '');
+export const stripReplyQuote = text => text.replace(/^(?:[ \t]*>[^\n]*(?:\n|$))+/, '');
 // Correlation evidence, not a Tupperbox-signed ownership attestation.
 // Store hashes and IDs only, never roleplay text.
 export class ProxyTracker {

@@ -17,7 +17,8 @@ export const MODES = ['off', 'live'];
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15], TEXT_OR_CATEGORY = [0, 4, 5];
 
-// type: channel | channels | role | roles | text | number | choice
+// type: channel | channels | role | roles | text | number | choice | form
+// form: { title, body } edited in a pop-up form (/ledger-setup approval-dm)
 // default: number/choice settings only; used while the setting is unset
 // required: modes in which the setting must be set before the server can switch to that mode
 // quests: true = only shown and checked in quest-enabled servers
@@ -47,6 +48,8 @@ export const SETTINGS = [
     help: 'Where the approval welcome tells players to run !import.' },
   { key: 'lfg_channel', label: 'Looking-for-group channel', group: 'Characters', type: 'channel', channelTypes: TEXT_OR_FORUM, env: 'LFG_CHANNEL_ID',
     help: 'Optional. Linked in the approval welcome.' },
+  { key: 'approval_dm', label: 'Approval DM', group: 'Characters', type: 'form', titleMax: 200, bodyMax: 4000,
+    help: 'Optional. This server\u2019s own wording for the DM a player gets when their character is approved.' },
   // AP
   { key: 'ap_excluded', label: 'No-AP channels', group: 'AP', type: 'channels', channelTypes: ANY_FOR_EXCLUDE, env: 'AP_EXCLUDED_IDS',
     help: 'Channels, forums or whole categories that never earn writing AP (OOC, rules, staff).' },
@@ -90,6 +93,9 @@ export const SETTINGS = [
     help: 'Hours after someone else posts before the Ledger DMs a player that it’s their turn. 0 = no turn reminders.' },
   { key: 'scene_stale_days', label: 'Scene quiet reminder (days)', group: 'Scenes', type: 'number', integer: true, min: 0, max: 60, default: 3,
     help: 'Days without a post before everyone in the scene gets a reminder (repeats every this many days). 0 = off.' },
+  // Keyword alerts: players choose words with /alerts and get a DM when someone says one.
+  { key: 'keyword_alerts', label: 'Keyword alerts', group: 'Alerts', type: 'choice', choices: ['on', 'off'], default: 'on',
+    help: 'on: players can use /alerts to be DMed when a word or name is said in a channel they can see. off: no alerts.' },
   // Tickets: /ticket opens a private thread with staff; resolved tickets are archived.
   { key: 'ticket_channel', label: 'Ticket channel', group: 'Tickets', type: 'channel', channelTypes: [0],
     help: 'Text channel where the Ledger opens private ticket threads. Tickets are off until this and the archive are set.' },
@@ -174,6 +180,14 @@ export function normalizeSetting(key, value) {
     const c = String(value).trim().toLowerCase();
     if (!s.choices.includes(c)) throw new SettingError(`${s.label} must be one of: ${s.choices.join(', ')}.`);
     return c;
+  }
+  if (s.type === 'form') {
+    const line = v => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+    const title = line(value.title).replace(/\n+/g, ' '), body = line(value.body);
+    if (!title || !body) throw new SettingError(`${s.label} needs both a title and a message.`);
+    if (title.length > s.titleMax) throw new SettingError(`The title can be at most ${s.titleMax} characters.`);
+    if (body.length > s.bodyMax) throw new SettingError(`The message is too long once channel links are added (${body.length} of ${s.bodyMax} characters). Shorten it a little.`);
+    return { title, body };
   }
   const text = String(value).trim();
   if (/[\r\n]/.test(text) || text.length > (s.max ?? 100)) throw new SettingError(`${s.label} must be one line of at most ${s.max ?? 100} characters.`);

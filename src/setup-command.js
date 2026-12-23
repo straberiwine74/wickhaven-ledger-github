@@ -7,6 +7,7 @@ import { SETTINGS, SETTING, GROUPS, MODES, missingForMode, SettingError } from '
 import { UserError } from './admin.js';
 import { missingReviewPermissions } from './review-posts.js';
 import { card, message, clean } from './ui.js';
+import { approvalPreview, readApprovalForm } from './approval-welcome.js';
 
 const visible = quests => SETTINGS.filter(s => quests || !s.quests);
 const choices = (list) => list.map(s => ({ name: s.label, value: s.key }));
@@ -36,8 +37,9 @@ export function setupCommand({ quests = false } = {}) {
       { type: 1, name: 'gathering-remove', description: 'Remove a hunting or mining channel or category', options: [{ type: 3, name: 'kind', description: 'Hunting or mining', required: true, choices: GATHERING_CHOICES }, { type: 7, name: 'channel', description: 'Channel or category', required: true, channel_types: [0, 4, 5] }] },
       { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
       { type: 1, name: 'rewards', description: 'Set an RP XP number or option (unset settings use Alluria\u2019s defaults)', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
-      { type: 1, name: 'option', description: 'Set a scene, ticket or weather option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
-      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s)), 'Setting to clear')] },
+      { type: 1, name: 'option', description: 'Set a scene, alert, ticket or weather option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
+      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s) && s.type !== 'form'), 'Setting to clear')] },
+      { type: 1, name: 'approval-dm', description: 'Write the DM players get when their character is approved', options: [{ type: 3, name: 'action', description: 'Edit opens a form with the current message', required: true, choices: [{ name: 'Edit', value: 'edit' }, { name: 'Preview', value: 'preview' }, { name: 'Reset to the standard message', value: 'reset' }] }] },
       { type: 1, name: 'mode', description: 'Turn the Ledger on (live) or off for this server', options: [{ type: 3, name: 'value', description: 'off or live', required: true, choices: MODES.map(m => ({ name: m, value: m })) }] }
     ]
   };
@@ -55,6 +57,7 @@ export function settingStatus(s, value, guild, me, mode = 'off') {
     const shown = v => s.type === 'choice' ? v.charAt(0).toUpperCase() + v.slice(1) : String(v);
     return value == null ? `✅ **${s.label}**: ${shown(s.default)} (default)` : `✅ **${s.label}**: ${shown(value)}`;
   }
+  if (s.type === 'form') return `✅ **${s.label}**: ${value == null ? 'standard message' : 'custom message'}`;
   const required = s.required?.includes('live');
   if (value == null) return required ? `❌ **${s.label}**: not set (needed to go live)` : `➖ **${s.label}**: not set`;
   if (s.type === 'text') return `✅ **${s.label}**: ${clean(value)}`;
@@ -205,7 +208,7 @@ export async function handleSetup(interaction, { store, quests = false, onChange
       config = await store.set(g, key, interaction.options.getString('value', true), who);
       result = saved('✅ Setting saved', `**${s.label}** → ${clean(config.settings[key])}`, config, quests);
     } else if (sub === 'rewards' || sub === 'option') {
-      if ((s.type !== 'number' && s.type !== 'choice') || (sub === 'rewards') !== (s.group === 'RP rewards')) throw new UserError(sub === 'rewards' ? `${s.label} isn\u2019t an RP XP setting.` : `${s.label} isn\u2019t a scene, ticket or weather option.`);
+      if ((s.type !== 'number' && s.type !== 'choice') || (sub === 'rewards') !== (s.group === 'RP rewards')) throw new UserError(sub === 'rewards' ? `${s.label} isn\u2019t an RP XP setting.` : `${s.label} isn\u2019t a scene, alert, ticket or weather option.`);
       const value = interaction.options.getString('value', true).trim();
       const reset = value.toLowerCase() === 'default';
       config = await store.set(g, key, reset ? null : value, who);
@@ -213,6 +216,12 @@ export async function handleSetup(interaction, { store, quests = false, onChange
     } else if (sub === 'clear') {
       config = await store.clear(g, key, who);
       result = saved('✅ Setting cleared', s.default !== undefined ? `**${s.label}** is back to its default (${s.default}).` : `**${s.label}** is no longer set.`, config, quests);
+    } else if (sub === 'approval-dm') {
+      const action = interaction.options.getString('action', true);
+      if (action === 'preview') return message([card({ title: '👀 Approval DM preview', description: `This is the ${config.settings.approval_dm ? 'custom' : 'standard'} message, shown for a character named Lira Moonclaw. The real one also links the player\u2019s review thread.`, tone: 'info' }), await approvalPreview(interaction.client, g, config.settings, who)]);
+      if (action !== 'reset') throw new UserError('Choose Edit, Preview or Reset.');
+      config = await store.clear(g, 'approval_dm', who);
+      result = saved('✅ Approval DM reset', 'Players get the standard message again, built from this server\u2019s channels and roles.', config, quests);
     } else if (sub === 'mode') {
       const mode = interaction.options.getString('value', true);
       config = await store.setMode(g, mode, who, { quests });
@@ -221,4 +230,18 @@ export async function handleSetup(interaction, { store, quests = false, onChange
   } catch (e) { if (e instanceof SettingError) throw new UserError(e.message); throw e; }
   await onChange?.(g);
   return result;
+}
+
+// The approval DM form was submitted: save it and show what players will see.
+export async function saveApprovalForm(interaction, { store, quests = false, onChange }) {
+  if (!canSetup(interaction)) throw new UserError('Only administrators or members with Manage Server can change the Ledger\u2019s setup.');
+  const g = interaction.guildId, who = interaction.user.id;
+  const { value, notes } = readApprovalForm(interaction.fields, interaction.guild);
+  let config;
+  try { config = await store.set(g, 'approval_dm', value, who); }
+  catch (e) { if (e instanceof SettingError) throw new UserError(e.message); throw e; }
+  await onChange?.(g);
+  const head = saved('✅ Approval DM saved', 'Players get this when their character is approved. Here\u2019s how it looks for a character named Lira Moonclaw (the real one also links their review thread):', config, quests).embeds[0];
+  if (notes.length) head.fields.push({ name: '⚠️ Worth a look', value: notes.join('\n').slice(0, 1024) });
+  return message([head, await approvalPreview(interaction.client, g, config.settings, who)]);
 }

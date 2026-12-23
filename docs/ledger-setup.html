@@ -24,6 +24,7 @@
 <li><strong>RP XP:</strong> the same posts bank XP per character, which players claim and apply in Avrae with <code>!ledgerxp</code>. On by default with Alluria's rates.</li>
 <li><strong>Opt-in roles:</strong> posts that give a role when players react.</li>
 <li><strong>Scene tracking:</strong> players join scenes with <code>/scene</code> and get a DM when it's their turn or a scene goes quiet.</li>
+<li><strong>Keyword alerts:</strong> players choose names or words with <code>/alerts</code> and get a DM when someone says one.</li>
 <li><strong>Extras you can turn on:</strong> support tickets (private threads with staff, archived with a transcript), daily AP for hunting and mining, birthday shout-outs, a daily weather post, and anonymous quest reviews.</li>
 </ul>
 <p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours. Share the <a href="the-ledger.html">player guide</a> with your players and the <a href="ledger-moderators.html">moderator guide</a> with your staff.</p>
@@ -75,6 +76,7 @@
 <tr><td>Directory template link</td><td><code>text</code></td><td>Discord link to your directory template post.</td></tr>
 <tr><td>Bot commands channel</td><td><code>channel</code></td><td>Where the approval welcome tells players to run <code>!import</code>.</td></tr>
 <tr><td>Looking-for-group channel</td><td><code>channel</code></td><td>Linked in the approval welcome.</td></tr>
+<tr><td>Approval DM</td><td><code>approval-dm</code></td><td>Your own wording for the DM players get when they're approved. See <a href="#approval-dm">Approval DM</a>.</td></tr>
 <tr><td colspan="3"><span class="tag">AP</span></td></tr>
 <tr><td>No-AP channels</td><td><code>exclude-add</code> / <code>exclude-remove</code></td><td>Channels, forums or whole categories that never earn writing AP. Up to 50.</td></tr>
 <tr><td>Hunting channels</td><td><code>gathering-add</code> / <code>gathering-remove</code> (kind: Hunting)</td><td><code>!hunt end</code> in any of these earns daily gathering AP. Add as many channels as you need, or a whole <strong>category</strong> to cover every channel in it. Off if none.</td></tr>
@@ -99,12 +101,27 @@
 <tr><td>RP XP reminder role</td><td><code>role</code></td><td>Pinged by the weekly reminder. Optional.</td></tr>
 <tr><td>Scene turn reminder (hours)</td><td><code>option</code></td><td>Hours after someone else posts before a player is DMed that it's their turn. Default <strong>24</strong>; 0 = no turn reminders.</td></tr>
 <tr><td>Scene quiet reminder (days)</td><td><code>option</code></td><td>Days without a post before everyone in the scene is DMed (repeats every that many days). Default <strong>3</strong>; 0 = off.</td></tr>
+<tr><td>Keyword alerts</td><td><code>option</code></td><td><strong>on</strong> (default): players can use <code>/alerts</code>. <strong>off</strong>: no alerts, and the command disappears.</td></tr>
 <tr><td>Ticket channel</td><td><code>channel</code></td><td>Text channel where private ticket threads open. Tickets (and <code>/ticket</code>) are off until this and the archive are set.</td></tr>
 <tr><td>Ticket archive channel</td><td><code>channel</code></td><td>Staff-only text channel or forum where resolved tickets are saved with a transcript. A forum gives each ticket its own post.</td></tr>
 <tr><td>Open tickets per player</td><td><code>option</code></td><td>Most open tickets one player can have. Default <strong>3</strong>; 0 = no limit.</td></tr>
 <tr><td>Resolved ticket threads</td><td><code>option</code></td><td><strong>lock</strong> (default): lock and archive the thread after the transcript is saved. <strong>delete</strong>: delete it once the transcript is saved.</td></tr>
 </tbody></table></div>
-<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. RP reward numbers go back to their defaults with <code>/ledger-setup rewards value:default</code>, and scene, ticket and weather options with <code>/ledger-setup option value:default</code>. Every change is saved with who made it and when.</p>
+<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. RP reward numbers go back to their defaults with <code>/ledger-setup rewards value:default</code>, and scene, alert, ticket and weather options with <code>/ledger-setup option value:default</code>. Every change is saved with who made it and when.</p>
+
+<h2 id="approval-dm">Approval DM</h2>
+<p>When staff approve a character, the Ledger DMs the player their next steps (or posts them in the review thread if their DMs are closed). The standard message is built from your channels and roles. To write your own:</p>
+<div class="card"><ol class="steps">
+<li><div><h4>Open the form</h4><p><code>/ledger-setup approval-dm action:Edit</code>. It opens with your current message already filled in.</p></div></li>
+<li><div><h4>Edit it</h4><p>Change the title and message. New lines and Discord formatting (<code>**bold**</code>, lists, links) work. Type a channel as <code>#channel-name</code> and it becomes a link when you save.</p></div></li>
+<li><div><h4>Submit</h4><p>The Ledger saves it and shows you how it looks. It points out any channel name or placeholder it doesn't recognize.</p></div></li>
+</ol></div>
+<div class="table-wrap"><table><thead><tr><th>Type this</th><th>Players see</th></tr></thead><tbody>
+<tr><td><code>{character}</code></td><td>The approved character's name</td></tr>
+<tr><td><code>{player}</code></td><td>An @mention of the player (message only, not the title)</td></tr>
+<tr><td><code>{server}</code></td><td>Your display name, or your Discord server's name</td></tr>
+</tbody></table></div>
+<p>The link to the player's review thread is always added at the end. <code>action:Preview</code> shows the current message, and <code>action:Reset to the standard message</code> goes back to the built-in one. Once you save your own message, changing your channels or roles in setup no longer changes it, so edit it if those move.</p>
 
 <h2>RP XP</h2>
 <p>Every Tupper post that counts for AP also banks <strong>base RP XP</strong> for the character it was posted as. The defaults match Alluria: 0.08 XP per word plus 1.5 per post, so a 300-word post banks 25.5 XP. RP XP has its own daily cap and doesn't use up AP.</p>
@@ -149,6 +166,9 @@
 <h2>Scenes</h2>
 <p><code>/scene</code> is on for every live server. Players join scenes in a channel or thread, and the Ledger DMs them when it's their turn and when a scene goes quiet. Change the timing with <code>/ledger-setup option setting:Scene turn reminder (hours)</code> and <code>Scene quiet reminder (days)</code>. Turns move with Tupper posts, so scenes work in any channel the Ledger can see, including No-AP channels.</p>
 
+<h2>Keyword alerts</h2>
+<p><code>/alerts</code> is on for every live server. Players choose names or words, and the Ledger DMs them a link when someone says one. It works in every channel the Ledger can see, including No-AP channels, and only alerts a player about channels <strong>that player</strong> can see. The Ledger doesn't save message text. Turn it off with <code>/ledger-setup option setting:Keyword alerts value:off</code>.</p>
+
 <h2>Opt-in posts</h2>
 <p>An opt-in post gives a role to anyone who reacts to it, and takes the role back when they remove their reaction. Each server sets up its own.</p>
 <div class="card"><ol class="steps">
@@ -171,6 +191,7 @@
 <tr><td><code>/birthday</code></td><td>Players</td><td>Only if the birthday channel is set.</td></tr>
 <tr><td><code>/quest</code></td><td>Players</td><td>Only if the quest feedback forum is set. Run inside a quest's post.</td></tr>
 <tr><td><code>/scene</code></td><td>Players</td><td>Join, leave, list and end RP scenes; turn and quiet reminders by DM. Staff can list and end any scene.</td></tr>
+<tr><td><code>/alerts</code></td><td>Players</td><td>Add, remove and list words to be DMed about.</td></tr>
 <tr><td><code>/weather</code></td><td>Players</td><td>Only if the weather channel is set. Today's or tomorrow's weather.</td></tr>
 <tr><td><code>/ticket</code></td><td>Players</td><td>Only if the ticket channels are set. Open, list and resolve tickets; staff can add people and see every open ticket.</td></tr>
 <tr><td><code>/ledger-review</code>, <code>/ledger-approve</code>, <code>/ledger-reject</code></td><td>Staff</td><td>Backups to the review thread's buttons.</td></tr>
