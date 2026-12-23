@@ -8,6 +8,7 @@ import { UserError } from './admin.js';
 import { missingReviewPermissions } from './review-posts.js';
 import { card, message, clean } from './ui.js';
 import { approvalPreview, readApprovalForm } from './approval-welcome.js';
+import { GREETINGS, INTENT_HELP, greetingPreview, readGreetingForm } from './greetings.js';
 
 const visible = quests => SETTINGS.filter(s => quests || !s.quests);
 const choices = (list) => list.map(s => ({ name: s.label, value: s.key }));
@@ -18,7 +19,7 @@ const GATHERING_CHOICES = [{ name: 'Hunting', value: 'hunting' }, { name: 'Minin
 // Built per server so quest settings only appear where quests are on.
 export function setupCommand({ quests = false } = {}) {
   const list = visible(quests);
-  const channelSettings = list.filter(s => s.type === 'channel'), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text');
+  const channelSettings = list.filter(s => s.type === 'channel' && !s.command), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text');
   const valueSettings = list.filter(s => s.type === 'number' || s.type === 'choice');
   const rewardSettings = valueSettings.filter(s => s.group === 'RP rewards'), optionSettings = valueSettings.filter(s => s.group !== 'RP rewards');
   const setting = (from, description = 'Which setting') => ({ type: 3, name: 'setting', description, required: true, choices: choices(from) });
@@ -38,8 +39,11 @@ export function setupCommand({ quests = false } = {}) {
       { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
       { type: 1, name: 'rewards', description: 'Set an RP XP number or option (unset settings use Alluria\u2019s defaults)', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
       { type: 1, name: 'option', description: 'Set a scene, alert, ticket or weather option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
-      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s) && s.type !== 'form'), 'Setting to clear')] },
+      { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s) && s.type !== 'form' && !s.command), 'Setting to clear')] },
       { type: 1, name: 'approval-dm', description: 'Write the DM players get when their character is approved', options: [{ type: 3, name: 'action', description: 'Edit opens a form with the current message', required: true, choices: [{ name: 'Edit', value: 'edit' }, { name: 'Preview', value: 'preview' }, { name: 'Reset to the standard message', value: 'reset' }] }] },
+      ...Object.entries(GREETINGS).map(([kind, x]) => ({ type: 1, name: kind, description: `Message posted when someone ${x.when}`, options: [
+        { type: 3, name: 'action', description: 'Edit opens a form', required: true, choices: [{ name: 'Edit', value: 'edit' }, { name: 'Preview', value: 'preview' }, { name: 'Set channel', value: 'channel' }, { name: 'Turn off', value: 'off' }, { name: 'Reset', value: 'reset' }] },
+        { type: 7, name: 'channel', description: 'Where to post it', required: false, channel_types: [0, 5] }] })),
       { type: 1, name: 'mode', description: 'Turn the Ledger on (live) or off for this server', options: [{ type: 3, name: 'value', description: 'off or live', required: true, choices: MODES.map(m => ({ name: m, value: m })) }] }
     ]
   };
@@ -48,7 +52,7 @@ export function setupCommand({ quests = false } = {}) {
 export const canSetup = interaction => Boolean(interaction.memberPermissions?.has(P.Administrator) || interaction.memberPermissions?.has(P.ManageGuild));
 
 // Settings where the Ledger posts or reads messages, so it needs to see and send there.
-const POSTS = new Set(['weather_channel', 'ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
+const POSTS = new Set(['welcome_channel', 'goodbye_channel', 'weather_channel', 'ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
 const READS = new Set(['hunting_channel', 'mining_channel']);
 
 // One line of status for a setting. Uses Discord's cache (no API calls).
@@ -97,11 +101,11 @@ export function setupView(config, guild, me, { quests = false } = {}) {
   const state = config.mode === 'live' ? '🟢 **Live.** AP, characters and staff tools are on.'
     : missing.length ? `⚪ **Off.** Set ${missing.map(k => `**${SETTING[k].label}**`).join(', ')}, then run \`/ledger-setup mode live\`.`
     : '⚪ **Off.** Everything required is set. Run `/ledger-setup check`, then `/ledger-setup mode live`.';
-  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text, rewards, option or clear' }));
+  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text, rewards, option, welcome, goodbye or clear' }));
 }
 
 // Server-wide permission check, plus the review channel's thread permissions.
-export function setupCheck(config, guild, me, { quests = false } = {}) {
+export function setupCheck(config, guild, me, { quests = false, memberEvents = true } = {}) {
   const s = config.settings, problems = [], good = [];
   const perms = me?.permissions;
   const has = bit => Boolean(perms?.has?.(bit));
@@ -136,6 +140,7 @@ export function setupCheck(config, guild, me, { quests = false } = {}) {
     if (everyone && archive.permissionsFor?.(everyone)?.has(P.ViewChannel)) problems.push(`<#${archive.id}> (ticket archive) is visible to @everyone. Make it staff-only: transcripts can hold private reports.`);
     if (me && !archive.permissionsFor?.(me)?.has(P.AttachFiles)) problems.push(`In <#${archive.id}> the Ledger needs **Attach Files** to save ticket transcripts.`);
   }
+  if (!memberEvents && (s.welcome_channel || s.goodbye_channel)) problems.push(`Welcome and goodbye messages: ${INTENT_HELP}`);
   for (const sv of visible(quests)) {
     const line = settingStatus(sv, s[sv.key], guild, me, config.mode);
     if (line.startsWith('⚠️') || line.startsWith('❌')) problems.push(line.slice(2).trim());
@@ -153,14 +158,25 @@ const saved = (title, description, config, quests) => {
   return message(card({ title, description, tone: 'success', fields: config.mode !== 'live' && missing.length ? [{ name: 'Still needed to go live', value: missing.map(k => SETTING[k].label).join(', ') }] : [] }));
 };
 
+// Whether a welcome or goodbye will really post, and what's stopping it.
+function greetingState(kind, config, guild, me, memberEvents) {
+  const x = GREETINGS[kind], id = config.settings[x.channel];
+  if (!id) return `➖ It\u2019s **off**. Turn it on with \`/ledger-setup ${kind} action:Set channel channel:\`.`;
+  const status = settingStatus(SETTING[x.channel], id, guild, me, config.mode);
+  if (status.startsWith('⚠️')) return status;
+  if (!memberEvents) return `⚠️ ${INTENT_HELP}`;
+  if (config.mode !== 'live') return `⚪ It will post in <#${id}> once the Ledger is live in this server.`;
+  return `🟢 It posts in <#${id}> whenever someone ${x.when}.`;
+}
+
 // store: GuildConfigStore. onChange(guildId): rebuilds the server's runtime after a save.
-export async function handleSetup(interaction, { store, quests = false, onChange }) {
+export async function handleSetup(interaction, { store, quests = false, onChange, memberEvents = true }) {
   if (!canSetup(interaction)) throw new UserError('Only administrators or members with Manage Server can change the Ledger\u2019s setup.');
   const g = interaction.guildId, who = interaction.user.id, guild = interaction.guild, me = guild?.members?.me;
   const sub = interaction.options.getSubcommand();
   let config = await store.get(g);
   if (sub === 'view') return setupView(config, guild, me, { quests });
-  if (sub === 'check') return setupCheck(config, guild, me, { quests });
+  if (sub === 'check') return setupCheck(config, guild, me, { quests, memberEvents });
   const key = ['channel', 'role', 'text', 'rewards', 'option', 'clear'].includes(sub) ? interaction.options.getString('setting', true) : null;
   const s = key ? SETTING[key] : null;
   if (key && (!s || (s.quests && !quests))) throw new UserError('That setting isn\u2019t available in this server.');
@@ -222,6 +238,25 @@ export async function handleSetup(interaction, { store, quests = false, onChange
       if (action !== 'reset') throw new UserError('Choose Edit, Preview or Reset.');
       config = await store.clear(g, 'approval_dm', who);
       result = saved('✅ Approval DM reset', 'Players get the standard message again, built from this server\u2019s channels and roles.', config, quests);
+    } else if (Object.hasOwn(GREETINGS, sub)) {
+      const x = GREETINGS[sub], action = interaction.options.getString('action', true);
+      const state = () => greetingState(sub, config, guild, me, memberEvents);
+      const look = () => greetingPreview(sub, { member: interaction.member, guild, settings: config.settings });
+      if (action === 'preview') return message([card({ title: `👀 ${x.label} preview`, description: `This is the ${config.settings[x.message] ? 'custom' : 'standard'} message, shown as if it were for you.\n${state()}`, tone: 'info' }), look()]);
+      if (action === 'channel') {
+        const ch = interaction.options.getChannel('channel');
+        if (!ch) throw new UserError('Pick a channel too, in the **channel** option.');
+        if (!SETTING[x.channel].channelTypes.includes(ch.type)) throw new UserError(`${SETTING[x.channel].label} needs a text channel.`);
+        config = await store.set(g, x.channel, ch.id, who);
+        const head = saved(`✅ ${SETTING[x.channel].label} saved`, `${state()}\nHere\u2019s how it looks:`, config, quests).embeds[0];
+        result = message([head, look()]);
+      } else if (action === 'off') {
+        config = await store.clear(g, x.channel, who);
+        result = saved(`✅ ${x.label} turned off`, `Nothing posts when someone ${x.when}. Your wording is kept.`, config, quests);
+      } else if (action === 'reset') {
+        config = await store.clear(g, x.message, who);
+        result = message([saved(`✅ ${x.label} reset`, `It\u2019s back to the standard message.\n${state()}`, config, quests).embeds[0], look()]);
+      } else throw new UserError('Choose Edit, Preview, Set channel, Turn off or Reset.');
     } else if (sub === 'mode') {
       const mode = interaction.options.getString('value', true);
       config = await store.setMode(g, mode, who, { quests });
@@ -244,4 +279,18 @@ export async function saveApprovalForm(interaction, { store, quests = false, onC
   const head = saved('✅ Approval DM saved', 'Players get this when their character is approved. Here\u2019s how it looks for a character named Lira Moonclaw (the real one also links their review thread):', config, quests).embeds[0];
   if (notes.length) head.fields.push({ name: '⚠️ Worth a look', value: notes.join('\n').slice(0, 1024) });
   return message([head, await approvalPreview(interaction.client, g, config.settings, who)]);
+}
+
+// The welcome or goodbye form was submitted. channelId: the channel picked along with Edit, if any.
+export async function saveGreetingForm(interaction, { kind, channelId = null }, { store, quests = false, onChange, memberEvents = true }) {
+  if (!canSetup(interaction)) throw new UserError('Only administrators or members with Manage Server can change the Ledger\u2019s setup.');
+  const g = interaction.guildId, guild = interaction.guild, x = GREETINGS[kind];
+  const { value, notes } = readGreetingForm(kind, interaction.fields, guild);
+  let config;
+  try { config = await store.update(g, { [x.message]: value, ...(channelId ? { [x.channel]: channelId } : {}) }, interaction.user.id); }
+  catch (e) { if (e instanceof SettingError) throw new UserError(e.message); throw e; }
+  await onChange?.(g);
+  const head = saved(`✅ ${x.label} saved`, `${greetingState(kind, config, guild, guild?.members?.me, memberEvents)}\nHere\u2019s how it looks, as if it were for you:`, config, quests).embeds[0];
+  if (notes.length) head.fields.push({ name: '⚠️ Worth a look', value: notes.join('\n').slice(0, 1024) });
+  return message([head, greetingPreview(kind, { member: interaction.member, guild, settings: config.settings })]);
 }

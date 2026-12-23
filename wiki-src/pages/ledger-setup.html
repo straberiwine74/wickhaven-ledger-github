@@ -10,7 +10,7 @@
 <li><strong>Opt-in roles:</strong> posts that give a role when players react.</li>
 <li><strong>Scene tracking:</strong> players join scenes with <code>/scene</code> and get a DM when it's their turn or a scene goes quiet.</li>
 <li><strong>Keyword alerts:</strong> players choose names or words with <code>/alerts</code> and get a DM when someone says one.</li>
-<li><strong>Extras you can turn on:</strong> support tickets (private threads with staff, archived with a transcript), daily AP for hunting and mining, birthday shout-outs, a daily weather post, and anonymous quest reviews.</li>
+<li><strong>Extras you can turn on:</strong> support tickets (private threads with staff, archived with a transcript), daily AP for hunting and mining, welcome and goodbye messages, birthday shout-outs, a daily weather post, and anonymous quest reviews.</li>
 </ul>
 <p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours. Share the <a href="the-ledger.html">player guide</a> with your players and the <a href="ledger-moderators.html">moderator guide</a> with your staff.</p>
 
@@ -28,7 +28,7 @@
 <tr><td>Whole server</td><td>Manage Roles, and its role placed <strong>above</strong> your Applicant, Adventurer and Birthday roles</td><td>To give and remove those roles. Only needed if you set them.</td></tr>
 <tr><td>In-character channels</td><td>View Channel, Read Message History</td><td>To count words in RP posts.</td></tr>
 <tr><td>Character review channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open and manage private review threads.</td></tr>
-<tr><td>Staff log, birthday, weather and quest feedback channels</td><td>View Channel, Send Messages, Embed Links</td><td>To post there.</td></tr>
+<tr><td>Staff log, welcome, goodbye, birthday, weather and quest feedback channels</td><td>View Channel, Send Messages, Embed Links</td><td>To post there.</td></tr>
 <tr><td>Hunting and mining channels</td><td>View Channel</td><td>To see Avrae confirm a hunt or a mine.</td></tr>
 <tr><td>Ticket channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open private ticket threads.</td></tr>
 <tr><td>Ticket archive channel</td><td>View Channel, Send Messages, Embed Links, Attach Files</td><td>To save resolved tickets and their transcripts. Keep this channel <strong>staff-only</strong>.</td></tr>
@@ -66,6 +66,9 @@
 <tr><td>No-AP channels</td><td><code>exclude-add</code> / <code>exclude-remove</code></td><td>Channels, forums or whole categories that never earn writing AP. Up to 50.</td></tr>
 <tr><td>Hunting channels</td><td><code>gathering-add</code> / <code>gathering-remove</code> (kind: Hunting)</td><td><code>!hunt end</code> in any of these earns daily gathering AP. Add as many channels as you need, or a whole <strong>category</strong> to cover every channel in it. Off if none.</td></tr>
 <tr><td>Mining channels</td><td><code>gathering-add</code> / <code>gathering-remove</code> (kind: Mining)</td><td><code>!mine</code> in any of these earns daily gathering AP. Channels or whole categories, same as hunting. Off if none.</td></tr>
+<tr><td colspan="3"><span class="tag">Welcome and goodbye</span></td></tr>
+<tr><td>Welcome channel and message</td><td><code>welcome</code></td><td>Posts a card when someone joins, in your own words. Off until you set a channel. See <a href="#welcome-goodbye">Welcome and goodbye</a>.</td></tr>
+<tr><td>Goodbye channel and message</td><td><code>goodbye</code></td><td>Posts a short message when someone leaves. Off until you set a channel.</td></tr>
 <tr><td colspan="3"><span class="tag">Community</span></td></tr>
 <tr><td>Birthday channel</td><td><code>channel</code></td><td>Birthday shout-outs post here. <code>/birthday</code> is off if blank.</td></tr>
 <tr><td>Birthday role</td><td><code>role</code></td><td>Given to players for the day on their birthday.</td></tr>
@@ -107,6 +110,28 @@
 <tr><td><code>{server}</code></td><td>Your display name, or your Discord server's name</td></tr>
 </tbody></table></div>
 <p>The link to the player's review thread is always added at the end. <code>action:Preview</code> shows the current message, and <code>action:Reset to the standard message</code> goes back to the built-in one. Once you save your own message, changing your channels or roles in setup no longer changes it, so edit it if those move.</p>
+
+<h2 id="welcome-goodbye">Welcome and goodbye</h2>
+<p>The Ledger can greet new members and say goodbye to people who leave. Each message is separate and stays off until you give it a channel.</p>
+<div class="card"><ol class="steps">
+<li><div><h4>Open the form</h4><p><code>/ledger-setup welcome action:Edit channel:</code> and pick the channel to post in. The form opens with the current message filled in.</p></div></li>
+<li><div><h4>Write your message</h4><p>Change the title, message and picture. Discord formatting works: <code>## Heading</code>, <code>- list</code>, <code>**bold**</code>, emoji and <code>[wiki](https://link)</code>. Type a channel as <code>#channel-name</code> and it becomes a link. You can leave out an emoji at the start of the name: <code>#rules</code> finds <code>#📜》rules</code>.</p></div></li>
+<li><div><h4>Submit</h4><p>The Ledger saves it, shows you how it looks and tells you if anything stops it from posting.</p></div></li>
+<li><div><h4>Do the same for goodbye</h4><p><code>/ledger-setup goodbye action:Edit channel:</code>. The goodbye is a plain message, so it has no title or picture.</p></div></li>
+</ol></div>
+<div class="table-wrap"><table><thead><tr><th>Type this</th><th>Everyone sees</th></tr></thead><tbody>
+<tr><td><code>{name}</code></td><td>The member's display name</td></tr>
+<tr><td><code>{username}</code></td><td>Their Discord username</td></tr>
+<tr><td><code>{player}</code></td><td>An @mention of them, which doesn't ping (in the title, their name)</td></tr>
+<tr><td><code>{server}</code></td><td>Your display name, or your Discord server's name</td></tr>
+</tbody></table></div>
+<p><strong>Picture</strong> can be <code>member</code> (their profile picture), <code>server</code> (your server icon), <code>none</code>, or a link that starts with <code>https://</code>.</p>
+<ul>
+<li><code>action:Preview</code> shows the message, <code>action:Set channel</code> moves it, <code>action:Turn off</code> stops it but keeps your wording, and <code>action:Reset</code> brings back the standard message.</li>
+<li>They post only while the Ledger is <strong>live</strong>. Bots joining or leaving are skipped.</li>
+<li>Discord doesn't say why someone left, so kicked and banned members get the goodbye too.</li>
+<li>"Server Members Intent" in <code>/ledger-setup check</code> means the bot's owner has to turn on a switch in the Discord Developer Portal. You can't fix that one from your server.</li>
+</ul>
 
 <h2>RP XP</h2>
 <p>Every Tupper post that counts for AP also banks <strong>base RP XP</strong> for the character it was posted as. The defaults match Alluria: 0.08 XP per word plus 1.5 per post, so a 300-word post banks 25.5 XP. RP XP has its own daily cap and doesn't use up AP.</p>

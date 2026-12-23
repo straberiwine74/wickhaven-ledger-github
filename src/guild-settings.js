@@ -18,7 +18,10 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15], TEXT_OR_CATEGORY = [0, 4, 5];
 
 // type: channel | channels | role | roles | text | number | choice | form
-// form: { title, body } edited in a pop-up form (/ledger-setup approval-dm)
+// form: text edited in a pop-up form (/ledger-setup approval-dm, welcome, goodbye). Always has a
+//   body; also a title if titleMax is set and a picture if image is set
+// command: the setting has its own /ledger-setup subcommand, so it's left out of channel and clear
+//   (Discord allows 25 choices per list, and clear is full)
 // default: number/choice settings only; used while the setting is unset
 // required: modes in which the setting must be set before the server can switch to that mode
 // quests: true = only shown and checked in quest-enabled servers
@@ -59,6 +62,15 @@ export const SETTINGS = [
     help: 'Optional. Channels or whole categories where !hunt end earns daily gathering AP.' },
   { key: 'mining_channel', label: 'Mining channels', group: 'AP', type: 'channels', channelTypes: TEXT_OR_CATEGORY, env: 'MINING_CHANNEL_ID',
     help: 'Optional. Channels or whole categories where !mine earns daily gathering AP.' },
+  // Welcome and goodbye: posted when someone joins or leaves. Each is off until its channel is set.
+  { key: 'welcome_channel', label: 'Welcome channel', group: 'Welcome and goodbye', type: 'channel', channelTypes: TEXT, command: 'welcome',
+    help: 'Optional. The welcome message posts here when someone joins. Off if blank.' },
+  { key: 'welcome_message', label: 'Welcome message', group: 'Welcome and goodbye', type: 'form', titleMax: 200, bodyMax: 4000, image: true, command: 'welcome',
+    help: 'Optional. This server\u2019s own title, wording and picture for the welcome message.' },
+  { key: 'goodbye_channel', label: 'Goodbye channel', group: 'Welcome and goodbye', type: 'channel', channelTypes: TEXT, command: 'goodbye',
+    help: 'Optional. The goodbye message posts here when someone leaves. Off if blank.' },
+  { key: 'goodbye_message', label: 'Goodbye message', group: 'Welcome and goodbye', type: 'form', bodyMax: 1800, command: 'goodbye',
+    help: 'Optional. This server\u2019s own wording for the goodbye message.' },
   // Community
   { key: 'birthday_channel', label: 'Birthday channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'BIRTHDAY_CHANNEL_ID',
     help: 'Optional. Birthday shout-outs post here. /birthday is off if blank.' },
@@ -184,10 +196,17 @@ export function normalizeSetting(key, value) {
   if (s.type === 'form') {
     const line = v => String(v ?? '').replace(/\r\n?/g, '\n').trim();
     const title = line(value.title).replace(/\n+/g, ' '), body = line(value.body);
-    if (!title || !body) throw new SettingError(`${s.label} needs both a title and a message.`);
-    if (title.length > s.titleMax) throw new SettingError(`The title can be at most ${s.titleMax} characters.`);
+    if (s.titleMax ? !title || !body : !body) throw new SettingError(s.titleMax ? `${s.label} needs both a title and a message.` : `${s.label} can\u2019t be blank.`);
+    if (s.titleMax && title.length > s.titleMax) throw new SettingError(`The title can be at most ${s.titleMax} characters.`);
     if (body.length > s.bodyMax) throw new SettingError(`The message is too long once channel links are added (${body.length} of ${s.bodyMax} characters). Shorten it a little.`);
-    return { title, body };
+    const result = s.titleMax ? { title, body } : { body };
+    if (s.image) {
+      const image = String(value.image ?? '').trim() || 'none';
+      if (['member', 'server', 'none'].includes(image.toLowerCase())) result.image = image.toLowerCase();
+      else if (image.length <= 500 && /^https:\/\/[^\s<>]+$/i.test(image) && URL.canParse(image)) result.image = image;
+      else throw new SettingError('The picture must be member, server, none, or a link that starts with https://.');
+    }
+    return result;
   }
   const text = String(value).trim();
   if (/[\r\n]/.test(text) || text.length > (s.max ?? 100)) throw new SettingError(`${s.label} must be one line of at most ${s.max ?? 100} characters.`);

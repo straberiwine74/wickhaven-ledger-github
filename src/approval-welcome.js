@@ -86,6 +86,15 @@ function namedChannels(guild) {
 // "#general" becomes a clickable channel link; anything that isn't a channel stays as typed.
 export function linkChannels(text, guild) {
   const channels = namedChannels(guild);
+  // "#rules" also finds "#📜》rules", as long as only one channel fits.
+  const plain = new Map();
+  for (const [name, ch] of channels) {
+    const short = name.replace(/^[^\p{L}\p{N}]+/u, '');
+    if (short && short !== name) plain.set(short, plain.has(short) ? null : ch);
+  }
+  const taken = new Set([...guild?.channels?.cache?.values?.() ?? []].filter(ch => ch.type !== 4).map(ch => ch.name?.toLowerCase()));
+  for (const [short, ch] of plain) if (ch && !taken.has(short)) channels.push([short, ch]);
+  channels.sort((a, b) => b[0].length - a[0].length);
   return text.replace(/(?<![\p{L}\p{N}<#&/])#[^\s#<>]+/gu, word => {
     const lower = word.slice(1).toLowerCase();
     const hit = channels.find(([name]) => lower.startsWith(name) && !/^[\p{L}\p{N}_-]/u.test(lower.slice(name.length)));
@@ -120,10 +129,14 @@ export async function approvalPreview(client, guildId, settings, playerId) {
 export function readApprovalForm(fields, guild) {
   const title = fields.getTextInputValue('title'), body = linkChannels(fields.getTextInputValue('body'), guild);
   if (!title.trim() || !body.trim()) throw new UserError('The approval DM needs both a title and a message.');
-  const unknown = [...new Set(`${title} ${body}`.match(/\{[a-z_ ]+\}/gi) ?? [])].filter(p => !PLACEHOLDERS.includes(p.slice(1, -1).toLowerCase()));
+  return { value: { title, body }, notes: formNotes(title, body, PLACEHOLDERS) };
+}
+// What to point out about saved text: placeholders that don't exist and #names that didn't link.
+export function formNotes(title, body, allowed) {
+  const unknown = [...new Set(`${title} ${body}`.match(/\{[a-z_ ]+\}/gi) ?? [])].filter(p => !allowed.includes(p.slice(1, -1).toLowerCase()));
   const channels = [...new Set(body.match(/(?<![\p{L}\p{N}<#&/])#\p{L}[\p{L}\p{N}_-]*/gu) ?? [])];
   const notes = [];
-  if (unknown.length) notes.push(`These don’t fill in and will show as typed: ${unknown.join(', ')}. You can use {character}, {player} and {server}.`);
+  if (unknown.length) notes.push(`These don’t fill in and will show as typed: ${unknown.join(', ')}. You can use ${allowed.slice(0, -1).map(p => `{${p}}`).join(', ')} and {${allowed.at(-1)}}.`);
   if (channels.length) notes.push(`No single channel matches ${channels.join(', ')}, so ${channels.length === 1 ? 'it' : 'they'} won’t be clickable. Check the spelling, or paste the channel as \`<#channel ID>\`.`);
-  return { value: { title, body }, notes };
+  return notes;
 }

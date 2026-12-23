@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, Partials, MessageFlags } from 'discord.js';
+import { Client, Events, GatewayIntentBits, Partials, MessageFlags, REST, Routes } from 'discord.js';
 import pg from 'pg';
 import { TestLedger } from './store.js';
 import { countWords, serverDay } from './activity.js';
@@ -15,8 +15,9 @@ import { Birthdays, birthdayCommandFor, birthdaySchema } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
-import { setupCommand, handleSetup, canSetup, saveApprovalForm } from './setup-command.js';
+import { setupCommand, handleSetup, canSetup, saveApprovalForm, saveGreetingForm } from './setup-command.js';
 import { approvalForm, APPROVAL_FORM } from './approval-welcome.js';
+import { GREETINGS, greetingForm, parseGreetingForm, sendGreeting, memberEventsAllowed } from './greetings.js';
 import { AlertStore, AlertWatcher, alertsAutocomplete, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
@@ -71,8 +72,11 @@ try {
   ledger.guildConfig = guildConfig;
 } catch (e) { console.error(`Cannot initialize the database. Check DATABASE_URL and database access. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); await pool.end(); process.exit(1); }
 
+// Welcome and goodbye messages need Server Members Intent (Developer Portal). Logging in
+// with an intent that's switched off fails, so it's only requested when it's on.
+const memberEvents = await memberEventsAllowed(() => new REST().setToken(DISCORD_TOKEN).get(Routes.currentApplication()));
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMessageReactions],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMessageReactions, ...(memberEvents ? [GatewayIntentBits.GuildMembers] : [])],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User, Partials.GuildMember],
   allowedMentions: { parse: [] }
 });
@@ -130,7 +134,7 @@ async function logServer(guild, rt) {
   for (const id of s.staff_roles ?? []) await roleLine('Staff role', id);
   const channels = [['Character review channel', 'review_channel'], ['AP log', 'log_channel'],
     ...(questsOn(guild.id) ? [['Quest channel', 'quest_channel'], ['Quest test channel', 'quest_test_channel']] : []),
-    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel'], ['Weather channel', 'weather_channel']];
+    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel'], ['Weather channel', 'weather_channel'], ['Welcome channel', 'welcome_channel'], ['Goodbye channel', 'goodbye_channel']];
   for (const [label, key] of channels) {
     const id = s[key];
     if (!id) { console.log(`${label}: not set (${SETTING[key].label} setting).`); continue; }
@@ -220,6 +224,7 @@ async function refreshWeatherPost(guildId, day) {
 
 client.once(Events.ClientReady, async () => {
   console.log(`Ledger connected to ${client.guilds.cache.size} server${client.guilds.cache.size === 1 ? '' : 's'}.`);
+  console.log(`Server Members Intent: ${memberEvents ? 'on' : 'OFF. Welcome and goodbye messages can\u2019t post until it\u2019s turned on in the Developer Portal and the Ledger restarts'}.`);
   for (const guild of client.guilds.cache.values()) await startServer(guild, { log: true });
   void publishPending();
   runBirthdays();
@@ -298,9 +303,15 @@ client.on(Events.InteractionCreate, async interaction => {
       catch (error) { console.error(`Approval DM form could not open: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`); await interaction.reply(ephemeral(notice('Form not opened', 'Try again in a moment.'))).catch(() => {}); }
       return;
     }
+    const editing = interaction.options.getSubcommand();
+    if (Object.hasOwn(GREETINGS, editing) && interaction.options.getString('action') === 'edit' && canSetup(interaction)) {
+      try { await interaction.showModal(greetingForm(editing, interaction.guild, (await guildConfig.get(guildId)).settings, interaction.options.getChannel('channel')?.id)); }
+      catch (error) { console.error(`${GREETINGS[editing].label} form could not open: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`); await interaction.reply(ephemeral(notice('Form not opened', 'Try again in a moment.'))).catch(() => {}); }
+      return;
+    }
     try {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await interaction.editReply(await handleSetup(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer }));
+      await interaction.editReply(await handleSetup(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer, memberEvents }));
     } catch (error) {
       console.error(`Ledger setup did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
       if (interaction.deferred) await interaction.editReply(notice('Setup not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup view` to see what was saved.')).catch(() => {});
@@ -315,6 +326,19 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!(error instanceof UserError)) console.error(`Approval DM could not be saved: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`);
       // Hand the text back so nothing typed is lost.
       if (interaction.deferred) await interaction.editReply(payload([notice('Approval DM not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup approval-dm` with Preview to see what was saved.').embeds[0],
+        card({ title: 'What you wrote (copy it before trying again)', description: interaction.fields.getTextInputValue('body'), tone: 'neutral' })])).catch(() => {});
+    }
+    return;
+  }
+  const greetingEdit = interaction.isModalSubmit() ? parseGreetingForm(interaction.customId) : null;
+  if (greetingEdit) {
+    const { label } = GREETINGS[greetingEdit.kind];
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await interaction.editReply(await saveGreetingForm(interaction, greetingEdit, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer, memberEvents }));
+    } catch (error) {
+      if (!(error instanceof UserError)) console.error(`${label} could not be saved: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`);
+      if (interaction.deferred) await interaction.editReply(payload([notice(`${label} not saved`, error instanceof UserError ? error.message : `The change couldn\u2019t be confirmed. Run \`/ledger-setup ${greetingEdit.kind}\` with Preview to see what was saved.`).embeds[0],
         card({ title: 'What you wrote (copy it before trying again)', description: interaction.fields.getTextInputValue('body'), tone: 'neutral' })])).catch(() => {});
     }
     return;
@@ -481,6 +505,16 @@ client.on(Events.MessageCreate, async message => {
     }
   } catch { console.error('Diagnostic message could not be sent; check channel permissions.'); }
 });
+// Welcome and goodbye messages (live servers with a channel set). Bots are skipped.
+for (const [event, kind] of [[Events.GuildMemberAdd, 'welcome'], [Events.GuildMemberRemove, 'goodbye']])
+  client.on(event, member => {
+    const rt = server(member.guild.id);
+    if (!rt?.live.live) return;
+    sendGreeting(kind, { member, guild: member.guild, settings: rt.settings, send: async (channelId, p) => (await client.channels.fetch(channelId)).send(p) }).catch(async e => {
+      console.error(`${GREETINGS[kind].label} could not be posted in ${member.guild.name}: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`);
+      await report(member.guild.id, notice(`${GREETINGS[kind].label} not posted`, `<@${member.id}> ${kind === 'welcome' ? 'joined' : 'left'}, but the Ledger couldn\u2019t post in <#${rt.settings[GREETINGS[kind].channel]}>. An administrator can run \`/ledger-setup check\` to see why.`, 'warning')).catch(() => {});
+    });
+  });
 // Opt-in posts: reacting gives the role, removing the reaction takes it back (live servers only).
 for (const [event, added] of [[Events.MessageReactionAdd, true], [Events.MessageReactionRemove, false]])
   client.on(event, (reaction, user) => {
