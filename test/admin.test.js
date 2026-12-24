@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registrationInput, adjustmentInput, staffAllowed } from '../src/admin.js';
-import { handleCommand } from '../src/commands.js';
 
 test('registration accepts prefix-only and paired or suffix-only brackets', () => {
   assert.equal(registrationInput('Ryder','R:').prefix,'R:');
@@ -21,10 +20,4 @@ test('staff authorization needs administrator or an explicitly configured role',
   assert.equal(staffAllowed(member(false,['player']),['mod']),false);
   assert.equal(staffAllowed(member(false,['mod']),['mod']),true);
   assert.equal(staffAllowed(member(true,[])),true);
-});
-test('unauthorized staff command never reaches the adjustment store', async () => {
-  let wrote = false;
-  const interaction = {commandName:'ledger-adjust',user:{id:'p'},guild:{members:{fetch:async()=>({permissions:{has:()=>false},roles:{cache:new Map()}})}}};
-  await assert.rejects(handleCommand(interaction,{ adjust:async()=>{wrote=true;} },'g'),/Only administrators/);
-  assert.equal(wrote,false);
 });

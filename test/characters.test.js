@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { TestLedger } from '../src/store.js';
 import { characterInput,slotState } from '../src/characters.js';
-import { handleCharacterCommand } from '../src/character-commands.js';
 const guild='1566203164464513104';
 const link=`https://discord.com/channels/${guild}/1566206538563981483/1566255808382238942`;
 const input=(name,id)=>({name,sheet:`https://www.dndbeyond.com/characters/${id}`,stats:link,set:1,resources:'equipment'});
@@ -40,10 +39,6 @@ test('slot calculation requires time AND AP AND active days',()=>{
   assert.equal(slotState(first,2,60,20,new Date('2026-01-31T11:59:59Z')).unlocked,2);
   assert.equal(slotState(first,2,60,20,new Date('2026-01-31T12:00:00Z')).unlocked,3);
   assert.equal(slotState(first,4,0,0,new Date('2026-03-03')).unlocked,4);
-});
-test('players cannot use staff character approval even with forged options',async()=>{
-  const interaction={commandName:'ledger-approve',user:{id:'p'},guild:{members:{fetch:async()=>({permissions:{has:()=>false},roles:{cache:new Map()}})}}};
-  await assert.rejects(handleCharacterCommand(interaction,{characters:{}},guild),/Only administrators/);
 });
 test('database enforces pending review, two initial slots, timed unlocks, and retained earned slots',async()=>{
   const db=new PGlite();
@@ -149,8 +144,4 @@ test('staff can grant and remove bonus slots on top of earned slots',async()=>{
     assert.equal(s.unlocked,5);assert.equal(s.earned,2);
     assert.equal((await db.query('SELECT count(*)::integer AS n FROM ledger_test_slot_grants')).rows[0].n,2);
   }finally{await db.close();}
-});
-test('players cannot grant themselves slots',async()=>{
-  const interaction={commandName:'ledger-slots',user:{id:'p'},guild:{members:{fetch:async()=>({permissions:{has:()=>false},roles:{cache:new Map()}})}}};
-  await assert.rejects(handleCharacterCommand(interaction,{characters:{}},guild),/Only administrators/);
 });

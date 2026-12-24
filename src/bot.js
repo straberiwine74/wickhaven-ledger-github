@@ -3,7 +3,7 @@ import pg from 'pg';
 import { TestLedger } from './store.js';
 import { countWords, serverDay } from './activity.js';
 import { ProxyTracker, isAppReply } from './proxy.js';
-import { commands, commandsFor, handleCommand } from './commands.js';
+import { commandsFor, handleCommand } from './commands.js';
 import { handlePlayerPanel, isPlayerPanel } from './player-panel.js';
 import { handleQuest } from './quest-command.js';
 import { UserError } from './admin.js';
@@ -24,7 +24,7 @@ import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
-import { WeatherStore, WEATHER_COMMANDS, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
+import { WeatherStore, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
 import { EventStore, EventBoard, eventsOn } from './events.js';
 import { TicketStore, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
 
@@ -364,15 +364,14 @@ client.on(Events.InteractionCreate, async interaction => {
     }
     return;
   }
-  if (interaction.isChatInputCommand() && WEATHER_COMMANDS.has(interaction.commandName)) {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'weather') {
     try {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      if (off || !weatherOn(rt.settings)) return void await interaction.editReply(notice('Weather is off', 'Ask an administrator to set the Weather channel with `/ledger-setup channel`.', 'neutral'));
-      await interaction.editReply(await handleWeather(interaction, rt.ledger, guildId, { store: ledger.weather, name: serverName(guildId, rt.settings),
-        report: p => report(guildId, p), refreshPost: day => refreshWeatherPost(guildId, day) }));
+      if (off || !weatherOn(rt.settings)) return void await interaction.editReply(notice('Weather is off', 'Ask an administrator to set the weather channel in `/ledger-admin` → **Weather**.', 'neutral'));
+      await interaction.editReply(await handleWeather(interaction, guildId, { store: ledger.weather, settings: rt.settings, name: serverName(guildId, rt.settings) }));
     } catch (error) {
       if (!(error instanceof UserError)) console.error(`Weather command did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
-      if (interaction.deferred) await interaction.editReply(notice('Weather not updated', error instanceof UserError ? error.message : 'Something went wrong. Try again in a moment.')).catch(() => {});
+      if (interaction.deferred) await interaction.editReply(notice('Weather not shown', error instanceof UserError ? error.message : 'Something went wrong. Try again in a moment.')).catch(() => {});
     }
     return;
   }
@@ -393,11 +392,12 @@ client.on(Events.InteractionCreate, async interaction => {
     if (await respecInteraction(interaction, rt.ledger, guildId)) return;
     await reviewInteraction(interaction, rt.ledger, guildId); return;
   }
-  if (!interaction.isChatInputCommand() || !commands.some(c => c.name === interaction.commandName)) return;
+  if (!interaction.isChatInputCommand()) return;
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (off) return await interaction.editReply(offNotice());
-    const result = await handleCommand(interaction, rt.ledger, guildId);
+    const result = await handleCommand(interaction, rt.ledger, guildId, { weather: { store: ledger.weather, name: serverName(guildId, rt.settings),
+      report: p => report(guildId, p), refreshPost: day => refreshWeatherPost(guildId, day) } });
     await interaction.editReply(typeof result === 'string' ? notice(null, result, 'info') : result);
   } catch (error) { console.error(`Ledger command did not complete: /${interaction.commandName} ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`); if (interaction.deferred) await interaction.editReply(notice('Command not confirmed', error instanceof UserError ? error.message : 'The command couldn\u2019t be confirmed. Check your balance or audit history before trying again.')).catch(() => {}); }
 });

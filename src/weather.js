@@ -4,10 +4,10 @@
 // weather module (avrae/weather-module.py, built from the same data) gets exactly the
 // same answer without talking to the Ledger. Keep the two in step: change the data in
 // weather-climates.js, then run `node avrae/build-weather-module.mjs`.
-// Staff can force the weather for a story event with /ledger-weather set; Avrae learns
+// Staff can force the weather for a story event with /ledger-staff weather set; Avrae learns
 // about it from the !svar command the Ledger gives them.
-import { UserError, staffAllowed } from './admin.js';
-import { serverSettings, staffRoles, settingValue } from './guild-settings.js';
+import { UserError } from './admin.js';
+import { settingValue } from './guild-settings.js';
 import { TYPES, BRIEF, TEMP_SHIFT, CLIMATES, CLIMATE_KEYS, FROZEN, FREEZING } from './weather-climates.js';
 import { card, message, clean } from './ui.js';
 
@@ -166,34 +166,31 @@ export async function runWeather({ guildId, settings, store, send, name, time = 
 const typeChoices = Object.entries(TYPES).map(([key, [, label]]) => ({ name: label, value: key }));
 export const weatherCommand = { name: 'weather', description: 'See today\u2019s weather (or tomorrow\u2019s)', dm_permission: false, options: [
   { type: 3, name: 'day', description: 'Which day', required: false, choices: [{ name: 'Today', value: 'today' }, { name: 'Tomorrow', value: 'tomorrow' }] }] };
-export const ledgerWeatherCommand = { name: 'ledger-weather', description: 'Staff: set the weather for a story event', default_member_permissions: '0', dm_permission: false, options: [
+// The /ledger-staff weather subcommands.
+export const weatherOptions = [
   { type: 1, name: 'set', description: 'Force the weather, starting with the current 6-hour period', options: [
     { type: 3, name: 'type', description: 'Weather', required: true, choices: typeChoices },
     { type: 4, name: 'hours', description: 'How long (rounded up to 6-hour periods). Default 6.', required: false, min_value: 1, max_value: 168 },
     { type: 3, name: 'reason', description: 'Note for the staff log', required: false, max_length: 200 }] },
   { type: 1, name: 'clear', description: 'End the forced weather and go back to the normal weather' },
-  { type: 1, name: 'status', description: 'Show this server\u2019s climate, today\u2019s weather and any forced weather' }] };
-export const WEATHER_COMMANDS = new Set(['weather', 'ledger-weather']);
+  { type: 1, name: 'status', description: 'Show this server\u2019s climate, today\u2019s weather and any forced weather' }];
 
 const periodTime = p => `<t:${p * PERIOD_SECONDS}:f>`;
 export const svarCommand = override => `!svar weather_override ${override ? JSON.stringify({ type: override.type, from: override.from, to: override.to }) : '{}'}`;
 const climateLine = settings => { const k = serverClimate(settings), c = CLIMATES[k]; return `${c.label} (like ${c.basedOn})`; };
 
-// ctx: { store, report(payload), refreshPost(day), name, time }
-export async function handleWeather(interaction, ledger, guildId, ctx) {
-  const settings = await serverSettings(ledger, guildId), time = ctx.time ?? Date.now();
-  const p = periodOf(time), today = fdiv(p, 4), name = ctx.name;
-  if (interaction.commandName === 'weather') {
-    const tomorrow = interaction.options.getString('day') === 'tomorrow';
-    const w = await serverWeather(ctx.store, guildId, settings, today + (tomorrow ? 1 : 0));
-    return message(weatherCard(w, { name, heading: `${tomorrow ? 'tomorrow' : 'today'}, ${dateLabel(w)}`, now: tomorrow ? null : p % 4 }));
-  }
-  const member = await interaction.guild.members.fetch(interaction.user.id);
-  if (!staffAllowed(member, await staffRoles(ledger, guildId))) throw new UserError('Only administrators or configured moderator roles can change the weather.');
-  const sub = interaction.options.getSubcommand(), by = interaction.user.id;
+// ctx: { store, settings, name, time }
+export async function handleWeather(interaction, guildId, { store, settings, name, time = Date.now() }) {
+  const p = periodOf(time), tomorrow = interaction.options.getString('day') === 'tomorrow';
+  const w = await serverWeather(store, guildId, settings, fdiv(p, 4) + (tomorrow ? 1 : 0));
+  return message(weatherCard(w, { name, heading: `${tomorrow ? 'tomorrow' : 'today'}, ${dateLabel(w)}`, now: tomorrow ? null : p % 4 }));
+}
+// ctx: the same, plus report(payload) and refreshPost(day). handleStaff has already checked the staff role.
+export async function handleWeatherStaff(interaction, sub, guildId, ctx) {
+  const { settings, name } = ctx, p = periodOf(ctx.time ?? Date.now()), today = fdiv(p, 4), by = interaction.user.id;
   if (sub === 'status') {
     const o = await ctx.store.override(guildId, p), w = await serverWeather(ctx.store, guildId, settings, today);
-    return message([card({ title: '🌦️ Weather setup', tone: 'info', description: weatherOn(settings) ? `Posts daily at midnight UTC in <#${settings.weather_channel}>.` : 'Daily posts are off. Set the Weather channel with `/ledger-setup channel` to turn them on.', fields: [
+    return message([card({ title: '🌦️ Weather setup', tone: 'info', description: weatherOn(settings) ? `Posts daily at midnight UTC in <#${settings.weather_channel}>.` : 'Daily posts are off. Set the Weather channel with `/ledger-admin` → **Weather** to turn them on.', fields: [
       { name: 'Climate', value: climateLine(settings), inline: true },
       { name: 'Forced weather', value: o ? `${typeName(o.type)} from ${periodTime(o.from)} until ${periodTime(o.to + 1)} (set by <@${o.by}>)${o.reason ? `\n${clean(o.reason)}` : ''}` : 'None' },
       ...(o ? [{ name: 'Avrae', value: `If this server uses the \`!weather\` alias, it matches once this has been run:\n\`${svarCommand(o)}\`` }] : [])] }),
@@ -206,6 +203,7 @@ export async function handleWeather(interaction, ledger, guildId, ctx) {
     await ctx.report?.(message(card({ title: '🌦️ Forced weather cleared', description: `By <@${by}>. The normal weather is back.`, tone: 'neutral' }))).catch(() => {});
     return message(card({ title: '✅ Forced weather cleared', tone: 'success', description: `The normal weather is back, and today\u2019s post is updated.\n\nIf this server uses the \`!weather\` alias, run this so Avrae matches:\n\`${svarCommand(null)}\`` }));
   }
+  if (sub !== 'set') throw new UserError('Unknown command.');
   const type = interaction.options.getString('type', true);
   if (!TYPES[type]) throw new UserError('Pick a weather type from the list.');
   const hours = interaction.options.getInteger('hours') ?? 6, reason = interaction.options.getString('reason')?.trim() || null;

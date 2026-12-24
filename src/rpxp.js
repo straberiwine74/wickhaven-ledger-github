@@ -4,8 +4,8 @@
 // the claim. Rates are per server (/ledger-setup rewards); unset = Alluria's defaults.
 import { randomInt } from 'node:crypto';
 import { serverDay } from './activity.js';
-import { UserError, staffAllowed } from './admin.js';
-import { settingValue, staffRoles } from './guild-settings.js';
+import { UserError } from './admin.js';
+import { settingValue } from './guild-settings.js';
 import { parseVerificationResponse } from './quest.js';
 import { card, message, clean, fitLines } from './ui.js';
 
@@ -192,15 +192,11 @@ export class RpxpStore {
 }
 
 // ---- Slash commands ----
-export const rpxpCommands = [
-  { name: 'ledger-xp-adjust', description: 'Staff: add or remove a character\u2019s banked RP XP with a recorded reason', default_member_permissions: '0', options: [
-    { type: 6, name: 'player', description: 'Player', required: true },
-    { type: 3, name: 'character', description: 'Character name the XP is banked under', required: true, max_length: 80 },
-    { type: 10, name: 'change', description: 'Base XP to add (or remove, with a minus sign)', required: true, min_value: -100000, max_value: 100000 },
-    { type: 3, name: 'reason', description: 'Reason for the correction', required: true, max_length: 300 }
-  ] }
-];
-export const RPXP_COMMANDS = new Set(rpxpCommands.map(c => c.name));
+export const xpAdjustOption = { type: 1, name: 'adjust', description: 'Add or remove a character\u2019s banked RP XP with a recorded reason', options: [
+  { type: 6, name: 'player', description: 'Player', required: true },
+  { type: 3, name: 'character', description: 'Character name the XP is banked under', required: true, max_length: 80 },
+  { type: 10, name: 'change', description: 'Base XP to add (or remove, with a minus sign)', required: true, min_value: -100000, max_value: 100000 },
+  { type: 3, name: 'reason', description: 'Reason for the correction', required: true, max_length: 300 }] };
 
 const claimCard = r => card({
   title: r.existing ? '🎟️ You already have a claim open' : '🎟️ RP XP claimed',
@@ -210,21 +206,14 @@ const claimCard = r => card({
     { name: 'Good to know', value: `Avrae adds your level multiplier and the gold. Wrong character? Cancel the claim in \`/ledger\` → **Claim XP** to put it back.` }]
 });
 
-export async function handleRpxp(interaction, ledger, guildId) {
-  const store = ledger.rpxp, playerId = interaction.user.id;
-  
-  if (interaction.commandName === 'ledger-xp-adjust') {
-    const member = await interaction.guild.members.fetch(playerId);
-    if (!staffAllowed(member, await staffRoles(ledger, guildId))) throw new UserError('Only administrators or configured moderator roles can use this command.');
-    const target = interaction.options.getUser('player', true);
-    if (target.bot) throw new UserError('Choose a player, not a bot.');
-    const character = interaction.options.getString('character', true), change = interaction.options.getNumber('change', true);
-    const r = await store.adjust({ guildId, playerId: target.id, character, delta: round2(change), moderatorId: playerId, requestId: interaction.id, reason: interaction.options.getString('reason', true) });
-    if (!r.duplicate && ledger.staffNotice) await ledger.staffNotice(message(card({ title: '⚖️ RP XP adjusted', description: `<@${target.id}> • **${clean(character)}** • by <@${playerId}>`, tone: 'neutral',
-      fields: [{ name: 'Bank', value: `${fmt(r.before)} → **${fmt(r.after)}** XP`, inline: true }, { name: 'Reason', value: clean(interaction.options.getString('reason', true)) }] }))).catch(() => {});
-    return message(card({ title: `⚖️ RP XP adjustment ${r.duplicate ? 'already recorded' : 'saved'}`, description: `<@${target.id}> • **${clean(character)}**\nThe reason and your moderator ID are recorded.`, tone: r.duplicate ? 'neutral' : 'success',
-      fields: [{ name: 'Bank', value: `${fmt(r.before)} → **${fmt(r.after)}** XP`, inline: true }] }));
-  }
+// handleStaff (staff-command.js) has already checked the staff role and that target isn't a bot.
+export async function adjustXP(interaction, ledger, guildId, target) {
+  const by = interaction.user.id, reason = interaction.options.getString('reason', true);
+  const character = interaction.options.getString('character', true), change = interaction.options.getNumber('change', true);
+  const r = await ledger.rpxp.adjust({ guildId, playerId: target.id, character, delta: round2(change), moderatorId: by, requestId: interaction.id, reason });
+  const bank = { name: 'Bank', value: `${fmt(r.before)} → **${fmt(r.after)}** XP`, inline: true };
+  if (!r.duplicate && ledger.staffNotice) await ledger.staffNotice(message(card({ title: '⚖️ RP XP adjusted', description: `<@${target.id}> • **${clean(character)}** • by <@${by}>`, tone: 'neutral', fields: [bank, { name: 'Reason', value: clean(reason) }] }))).catch(() => {});
+  return message(card({ title: `⚖️ RP XP adjustment ${r.duplicate ? 'already recorded' : 'saved'}`, description: `<@${target.id}> • **${clean(character)}**\nThe reason and your moderator ID are recorded.`, tone: r.duplicate ? 'neutral' : 'success', fields: [bank] }));
 }
 
 // ---- What players do with their own RP XP (the /ledger panel) ----

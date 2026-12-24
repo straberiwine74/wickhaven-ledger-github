@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { draw, civil, saltFor, periodOf, typeAt, dayWeather, summary, toC, weatherCard, WeatherStore, runWeather, handleWeather, svarCommand, weatherOn, ledgerWeatherCommand } from '../src/weather.js';
+import { draw, civil, saltFor, periodOf, typeAt, dayWeather, summary, toC, weatherCard, WeatherStore, runWeather, handleWeather, svarCommand, weatherOn, weatherOptions } from '../src/weather.js';
+import { handleStaff } from '../src/staff-command.js';
 import { TYPES, CLIMATES, CLIMATE_KEYS, TEMP_SHIFT } from '../src/weather-climates.js';
 import { moduleText } from '../avrae/build-weather-module.mjs';
 import { normalizeSetting, settingValue, SettingError, SETTING } from '../src/guild-settings.js';
@@ -103,7 +104,7 @@ test('settings: climate choice and weather channel', () => {
   assert.match(settingStatus(SETTING.weather_climate, 'desert'), /Desert/);
   assert.equal(weatherOn({}), false);
   assert.equal(weatherOn({ weather_channel: '1553519169595646104' }), true);
-  assert.ok(ledgerWeatherCommand.options[0].options[0].choices.length <= 25);
+  assert.ok(weatherOptions[0].options[0].choices.length <= 25);
 });
 
 async function setup() {
@@ -132,7 +133,7 @@ test('daily post goes out once, and again after a failed send', async () => {
 
 const fakeInteraction = ({ command, sub = null, opts = {}, admin = false, roles = [] }) => ({
   commandName: command, user: { id: STAFF },
-  options: { getSubcommand: () => sub, getString: (k) => opts[k] ?? null, getInteger: (k) => opts[k] ?? null },
+  options: { getSubcommandGroup: () => 'weather', getSubcommand: () => sub, getString: (k) => opts[k] ?? null, getInteger: (k) => opts[k] ?? null },
   guild: { members: { fetch: async () => ({ permissions: { has: () => admin }, roles: { cache: new Set(roles) } }) } }
 });
 
@@ -142,28 +143,28 @@ test('/weather, and staff forcing and clearing the weather', async () => {
     const settings = { weather_channel: '1553519169595646104', weather_climate: 'desert', staff_roles: ['4444444444444444444'] };
     const ledger = { guildConfig: { get: async () => ({ settings }) } };
     const time = Date.parse('2026-12-19T13:00:00Z'), p = periodOf(time), reports = [], refreshed = [];
-    const ctx = { store, time, name: 'Kemsira', report: async x => reports.push(x), refreshPost: async d => refreshed.push(d) };
-    const shown = await handleWeather(fakeInteraction({ command: 'weather' }), ledger, THALERYN, ctx);
+    const ctx = { store, settings, time, name: 'Kemsira', report: async x => reports.push(x), refreshPost: async d => refreshed.push(d) };
+    const shown = await handleWeather(fakeInteraction({ command: 'weather' }), THALERYN, ctx);
     assert.match(shown.embeds[0].title, /Kemsira weather: today, Saturday, Dec 19/);
     assert.match(shown.embeds[0].description, /Afternoon\*\* \(now\)/);
-    await assert.rejects(handleWeather(fakeInteraction({ command: 'ledger-weather', sub: 'set', opts: { type: 'snow' } }), ledger, THALERYN, ctx), /Only administrators/);
-    const set = await handleWeather(fakeInteraction({ command: 'ledger-weather', sub: 'set', opts: { type: 'snow', hours: 13, reason: 'Freak storm' }, roles: ['4444444444444444444'] }), ledger, THALERYN, ctx);
+    await assert.rejects(handleStaff(fakeInteraction({ command: 'ledger-staff', sub: 'set', opts: { type: 'snow' } }), ledger, THALERYN, { weather: ctx }), /Only administrators/);
+    const set = await handleStaff(fakeInteraction({ command: 'ledger-staff', sub: 'set', opts: { type: 'snow', hours: 13, reason: 'Freak storm' }, roles: ['4444444444444444444'] }), ledger, THALERYN, { weather: ctx });
     const o = { type: 'snow', from: p, to: p + 2 };
     assert.ok(set.embeds[0].description.includes(svarCommand(o)));
     assert.match(set.embeds[0].fields[0].value, /never happens naturally/);
     assert.deepEqual(refreshed, [Math.floor(p / 4), Math.floor(p / 4) + 1]);
     assert.equal(reports.length, 1);
-    const w = (await handleWeather(fakeInteraction({ command: 'weather' }), ledger, THALERYN, ctx)).embeds[0];
+    const w = (await handleWeather(fakeInteraction({ command: 'weather' }), THALERYN, ctx)).embeds[0];
     assert.match(w.description, /Afternoon\*\* \(now\) · 🌨️ Snow/);
     assert.match(w.description, /Evening\*\* · 🌨️ Snow/);
-    const status = await handleWeather(fakeInteraction({ command: 'ledger-weather', sub: 'status', admin: true }), ledger, THALERYN, ctx);
+    const status = await handleStaff(fakeInteraction({ command: 'ledger-staff', sub: 'status', admin: true }), ledger, THALERYN, { weather: ctx });
     assert.match(status.embeds[0].fields[0].value, /Desert \(like Egypt\)/);
     assert.match(status.embeds[0].fields[1].value, /Snow/);
     assert.equal((await store.override(THALERYN, p + 3)), null, 'ends after its last period');
-    const cleared = await handleWeather(fakeInteraction({ command: 'ledger-weather', sub: 'clear', admin: true }), ledger, THALERYN, ctx);
+    const cleared = await handleStaff(fakeInteraction({ command: 'ledger-staff', sub: 'clear', admin: true }), ledger, THALERYN, { weather: ctx });
     assert.ok(cleared.embeds[0].description.includes('!svar weather_override {}'));
     assert.equal(await store.override(THALERYN, p), null);
-    const again = await handleWeather(fakeInteraction({ command: 'ledger-weather', sub: 'clear', admin: true }), ledger, THALERYN, ctx);
+    const again = await handleStaff(fakeInteraction({ command: 'ledger-staff', sub: 'clear', admin: true }), ledger, THALERYN, { weather: ctx });
     assert.match(again.embeds[0].title, /Nothing to clear/);
   } finally { await db.close(); }
 });
