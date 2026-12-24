@@ -4,15 +4,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { TestLedger } from '../src/store.js';
 import { characterInput,slotState } from '../src/characters.js';
 import { handleCharacterCommand } from '../src/character-commands.js';
-import { characterCommands } from '../src/character-commands.js';
 const guild='1566203164464513104';
 const link=`https://discord.com/channels/${guild}/1566206538563981483/1566255808382238942`;
 const input=(name,id)=>({name,sheet:`https://www.dndbeyond.com/characters/${id}`,stats:link,set:1,resources:'equipment'});
 
-test('submission needs no RP sample and the slash command no longer requests one',()=>{
+test('submission needs no RP sample',()=>{
   assert.equal(characterInput(input('Lyra',123),guild).sample,'');
-  const submit=characterCommands.find(c=>c.name==='ledger-character').options.find(c=>c.name==='submit');
-  assert.equal(submit.options.some(o=>o.name==='sample'),false);
 });
 
 test('character submission validates sources, message guild, selected set and resources',()=>{
@@ -114,19 +111,14 @@ test('players retire their own approved characters: two weeks for Retired, any t
   }finally{await db.close();}
 });
 
-test('retire command requires confirmation and posts a staff notice with the directory to-do',async()=>{
-  const { retireNotice } = await import('../src/character-commands.js');
-  const retire=characterCommands.find(c=>c.name==='ledger-character').options.find(o=>o.name==='retire');
-  assert.deepEqual(retire.options.map(o=>o.name),['name','fate','confirm','note']);
-  const opts={getSubcommand:()=>'retire',getBoolean:()=>false,getString:()=> 'Lyra'};
-  await assert.rejects(handleCharacterCommand({commandName:'ledger-character',user:{id:'p'},options:opts},{characters:{}},guild),/Set confirm to True/);
+test('retiring requires confirmation and posts a staff notice with the directory to-do',async()=>{
+  const { retireNotice, retireCharacter } = await import('../src/character-commands.js');
+  await assert.rejects(retireCharacter({characters:{}},guild,'p','Lyra',{fate:'retired'}),/Nothing was changed/);
   const text=JSON.stringify(retireNotice({name:'Lyra',fate:'retired',reason:'Sailed north',sheet:'https://www.dndbeyond.com/characters/501',days:20},'p'));
   for(const s of ['Lyra','Retired','Sailed north','<@p>','directory'])assert.ok(text.includes(s),s);
 });
 
-test('submit no longer offers starting gold, and the review checklist follows Thaleryn rules',async()=>{
-  const submit=characterCommands.find(c=>c.name==='ledger-character').options.find(o=>o.name==='submit');
-  assert.deepEqual(submit.options.map(o=>o.name),['name','sheet','stats','set']);
+test('the review checklist follows Thaleryn rules',async()=>{
   const { reviewPayload } = await import('../src/review-posts.js');
   const text=JSON.stringify(reviewPayload({guild_id:guild,player_id:'p',name_key:'lyra',name:'Lyra',status:'pending',revision:1,sheet_url:'https://www.dndbeyond.com/characters/1',stats_url:link,stat_set:1,resources:'equipment'},'1553523287412449310'));
   for(const s of ['legacy only where no 2024 option exists','starting equipment, not gold','one Uncommon magic item','Starting equipment'])assert.ok(text.includes(s),s);

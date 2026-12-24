@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { QuestFeedbackStore, starLine, parseDm, starTags, nextTags, publicReview, auditReview, questFeedbackCommand } from '../src/quest-feedback.js';
+import { QuestFeedbackStore, starLine, parseDm, starTags, nextTags, publicReview, auditReview, STAR_CHOICES } from '../src/quest-feedback.js';
 
 const tags=[{id:'t1',name:'⭐'},{id:'t2',name:'⭐⭐'},{id:'t3',name:'⭐⭐⭐'},{id:'t4',name:'⭐⭐⭐⭐'},{id:'t5',name:'⭐️⭐️⭐️⭐️⭐️'},{id:'live',name:'Live'}];
 
-test('/quest offers 1 to 5 stars',()=>{
-  assert.equal(questFeedbackCommand.name,'quest');
-  assert.deepEqual(questFeedbackCommand.options[0].choices.map(c=>c.value),[1,2,3,4,5]);
+test('/quest rate offers 1 to 5 stars',()=>{
+  assert.deepEqual(STAR_CHOICES.map(c=>c.value),[1,2,3,4,5]);
 });
 test('star line, DM parsing and star-tag mapping',()=>{
   assert.equal(starLine(2),'⭐⭐☆☆☆');

@@ -1,4 +1,4 @@
-// /quest: anonymous star ratings for finished quests, run inside the quest's
+// /quest rate: anonymous star ratings for finished quests, run inside the quest's
 // post in the quest-feedback forum. Posts the anonymous review in that post,
 // sets the post's star tag to the rounded average, and logs the reviewer's
 // name to a staff-only channel for audit. Running it again replaces the
@@ -7,12 +7,7 @@ import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, Messa
 import { card, message, notice } from './ui.js';
 
 const STARS = [1, 2, 3, 4, 5];
-export const questFeedbackCommand = {
-  name: 'quest',
-  description: 'Rate a quest you played (use inside its quest-feedback post)',
-  options: [{ type: 4, name: 'stars', description: 'How many stars, 1 to 5', required: true,
-    choices: STARS.map(n => ({ name: '⭐'.repeat(n), value: n })) }]
-};
+export const STAR_CHOICES = STARS.map(n => ({ name: '⭐'.repeat(n), value: n }));
 
 export const questFeedbackSchema = [
   `CREATE TABLE IF NOT EXISTS ledger_quest_feedback (
@@ -94,7 +89,7 @@ export class QuestFeedback {
   // Step 1: the slash command. A modal must be the first response, so no defer.
   async start(interaction) {
     if (!this.inForum(interaction)) {
-      return interaction.reply({ ...notice('Use this inside a quest post', `Open the quest's post in <#${this.forumId}>, then run \`/quest\` there.`, 'neutral'), flags: MessageFlags.Ephemeral });
+      return interaction.reply({ ...notice('Use this inside a quest post', `Open the quest's post in <#${this.forumId}>, then run \`/quest rate\` there.`, 'neutral'), flags: MessageFlags.Ephemeral });
     }
     const stars = interaction.options.getInteger('stars', true);
     const prior = await this.store.get(this.guildId, interaction.channelId, interaction.user.id);
@@ -135,10 +130,10 @@ export class QuestFeedback {
         auditId = sent?.id ?? auditId;
       }
       await this.store.setMessages(this.guildId, thread.id, interaction.user.id, publicMsg.id, auditId);
-      await interaction.editReply(message(card({ title: prior ? '✏️ Feedback updated' : '✅ Feedback posted', description: `Your ${starLine(stars)} review is posted anonymously in this quest. The quest's average is **${average.toFixed(1)}** from ${count} review${count === 1 ? '' : 's'}.${tagNote}`, tone: 'success', footer: 'Run /quest again any time to replace your review.' })));
+      await interaction.editReply(message(card({ title: prior ? '✏️ Feedback updated' : '✅ Feedback posted', description: `Your ${starLine(stars)} review is posted anonymously in this quest. The quest's average is **${average.toFixed(1)}** from ${count} review${count === 1 ? '' : 's'}.${tagNote}`, tone: 'success', footer: 'Run /quest rate again any time to replace your review.' })));
     } catch (error) {
       console.error('Quest feedback could not complete.');
-      await interaction.editReply(notice('Feedback not posted', error?.message === 'wrong-channel' ? 'Use `/quest` inside a quest post in the quest-feedback forum.' : 'Your feedback couldn’t be confirmed. Try again, or tell a Moderator.')).catch(() => {});
+      await interaction.editReply(notice('Feedback not posted', error?.message === 'wrong-channel' ? 'Use `/quest rate` inside a quest post in the quest-feedback forum.' : 'Your feedback couldn’t be confirmed. Try again, or tell a Moderator.')).catch(() => {});
     }
   }
 }

@@ -1,10 +1,6 @@
 import { quests } from './quests/index.js';
 import { card, message, clean } from './ui.js';
 
-export const questsCommand={name:'ledger-quests',description:'Browse quests, departure commands, and availability',options:[
-  {type:4,name:'page',description:'Page of quests to display',required:false,min_value:1}
-]};
-
 // Read the registry on every invocation so new quests and status changes appear automatically.
 export function questCatalogue(interaction, registry=quests, env=process.env, enabled=true) {
   const entries=Object.values(registry).filter(q=>q.status==='live'||q.status==='test')
@@ -22,5 +18,5 @@ export function questCatalogue(interaction, registry=quests, env=process.env, en
           :`Depart in ${channel(env.QUEST_CHANNEL_ID)??channel(env.QUEST_TEST_CHANNEL_ID)??'the configured quest channel (ask staff)'}.`,
         ...(q.requires?[`Prerequisite (${q.requires.scope==='server'?'server discovery':'character discovery'}): ${clean(q.requires.hint??'A prior discovery is required. Departure checks whether it has been found.')}`]:[])
       ].join('\n')}))
-    ],footer:`Page ${page} of ${pages} • ${entries.length} quests • Use /ledger-quests page to browse` }));
+    ],footer:`Page ${page} of ${pages} • ${entries.length} quests • Use /quest board page to browse` }));
 }

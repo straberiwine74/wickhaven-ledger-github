@@ -35,7 +35,7 @@ export class RespecStore {
     if (changes.length < 10 || changes.length > 1000) throw new UserError('Describe the changes in 10 to 1,000 characters.');
     const key = name.trim().toLowerCase();
     const c = (await this.pool.query('SELECT name,status FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND name_key=$3', [guildId, playerId, key])).rows[0];
-    if (!c) throw new UserError('No character with that name belongs to your account. Check `/ledger-character list`.');
+    if (!c) throw new UserError('No character with that name belongs to your account. Check `/ledger` → **Characters**.');
     if (c.status !== 'approved') throw new UserError('Only approved characters can be respecced.');
     const open = (await this.pool.query("SELECT * FROM ledger_respec_requests WHERE guild_id=$1 AND player_id=$2 AND name_key=$3 AND status IN ('pending','rejected')", [guildId, playerId, key])).rows[0];
     if (open) {
@@ -68,7 +68,7 @@ export class RespecStore {
 export function respecPayload(r, roleId, { welcome = false } = {}) {
   const fields = [{ name: 'Requested changes', value: clean(r.changes).slice(0, 1024) }];
   if (r.note) fields.push({ name: r.status === 'rejected' ? '✏️ Changes requested by staff' : 'Staff note', value: clean(r.note).slice(0, 1024) });
-  if (r.status === 'rejected') fields.push({ name: 'Player next step', value: 'Adjust your request, then click **Resubmit Changes**. To change the wording, run `/ledger-character respec` again with the same name.' });
+  if (r.status === 'rejected') fields.push({ name: 'Player next step', value: 'Adjust your request, then click **Resubmit Changes**. To change the wording, choose **Respec** again in `/ledger` → **Characters**.' });
   if (r.status === 'approved') fields.push({ name: 'Player next step', value: 'Make the approved changes on your D&D Beyond sheet, then run `!update` in #bot-spam.' });
   fields.push({ name: '✅ Staff check', value: 'Respecs fix choices that no longer fit, not routine min-maxing. Check the new choices against the 2024 rules and creation guidelines.' });
   const embed = card({ title: `🔁 Respec request: ${r.name}`, description: `**Status: ${STATUS[r.status]}**\nPlayer: <@${r.player_id}>`, tone: { pending: 'pending', approved: 'success', rejected: 'warning' }[r.status], fields, footer: `Respec ${r.id} • Revision ${r.revision}` });
@@ -102,7 +102,7 @@ export class Respecs {
     if (msg) await msg.edit({ ...respecPayload(r, this.roleId), content: msg.content, allowedMentions: { parse: [] } });
     if (event === 'pending') await thread.send({ content: `<@&${this.roleId}> — updated respec request ready for review (revision ${r.revision}).`, allowedMentions: { parse: [], roles: [this.roleId], users: [] } });
     if (event === 'approved') await thread.send({ content: `✅ Respec approved! <@${r.player_id}>, make the changes on your D&D Beyond sheet, then run \`!update\` in #bot-spam.${r.note ? `\n> ${clean(r.note)}` : ''}`, allowedMentions: { parse: [], users: [r.player_id] } });
-    if (event === 'rejected') await thread.send({ content: `✏️ <@${r.player_id}>, staff asked for changes to your respec request:\n> ${clean(r.note ?? '')}\nAdjust it, then click **Resubmit Changes** above, or run \`/ledger-character respec\` again with new details.`, allowedMentions: { parse: [], users: [r.player_id] } });
+    if (event === 'rejected') await thread.send({ content: `✏️ <@${r.player_id}>, staff asked for changes to your respec request:\n> ${clean(r.note ?? '')}\nAdjust it, then click **Resubmit Changes** above, or choose **Respec** again in \`/ledger\` → **Characters** with new details.`, allowedMentions: { parse: [], users: [r.player_id] } });
     return `https://discord.com/channels/${this.guildId}/${thread.id}`;
   }
 }

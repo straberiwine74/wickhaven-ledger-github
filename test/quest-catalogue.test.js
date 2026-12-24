@@ -1,14 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { questCatalogue } from '../src/quest-catalogue.js';
-import { commands, handleCommand } from '../src/commands.js';
-const interaction=(page=null)=>({commandName:'ledger-quests',options:{getInteger:()=>page}});
+const interaction=(page=null)=>({options:{getInteger:()=>page}});
 const env={LEDGER_LIVE:'true',QUEST_CHANNEL_ID:'12345678901234567',QUEST_TEST_CHANNEL_ID:'22345678901234567'};
-test('quest catalogue is registered and dispatches without reading player data',async()=>{
-  assert.ok(commands.some(c=>c.name==='ledger-quests'));
-  const result=await handleCommand(interaction(),null,'guild');
-  assert.match(result.embeds[0].title,/Quests/);
-});
 test('catalogue lists departure commands and separates testing, hidden and prerequisites',()=>{
   const registry={a:{id:'a',name:'A',status:'live'},b:{id:'b',name:'B',status:'test',requires:{scope:'server',hint:'Find the route.'}},c:{id:'c',name:'SECRET',status:'hidden'}};
   const result=questCatalogue(interaction(),registry,env),text=JSON.stringify(result);

@@ -1,4 +1,4 @@
-// Keyword alerts. A player picks words (usually character names) with /alerts, and the
+// Keyword alerts. A player picks words (usually character names) in /ledger, and the
 // Ledger DMs them a link whenever someone says one in a channel that player can see.
 // Tupper posts and normal messages both count; bots' own replies and the player's own
 // posts don't. Message text is only held in memory for a few seconds, never saved.
@@ -65,7 +65,7 @@ export class AlertStore {
   async add(guildId, playerId, input) {
     const { word, key } = checkKeyword(input), mine = this.list(guildId, playerId);
     if (mine.some(k => keywordKey(k) === key)) return { word, added: false, first: false };
-    if (mine.length >= MAX_KEYWORDS) throw new UserError(`You can have up to ${MAX_KEYWORDS} alert words in a server. Remove one first with \`/alerts remove\`.`);
+    if (mine.length >= MAX_KEYWORDS) throw new UserError(`You can have up to ${MAX_KEYWORDS} alert words in a server. Remove one first.`);
     await this.pool.query('INSERT INTO ledger_keyword_alerts (guild_id,player_id,keyword_key,keyword) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [guildId, playerId, key, word]);
     this.remember(guildId, playerId, key, word);
     return { word, added: true, first: !mine.length };
@@ -192,45 +192,34 @@ export function alertCard(hits, guildId, serverName) {
   return payload(card({
     title: hits.length === 1 ? `🔔 ${words.join(', ')} mentioned` : `🔔 ${hits.length} mentions: ${words.join(', ')}`,
     description: `In **${clean(serverName)}**${more ? `. Showing the first ${shown.length}.` : ''}`,
-    tone: 'info', footer: '/alerts in the server to change these',
+    tone: 'info', footer: 'Change these with /ledger in the server',
     fields: shown.map(h => ({ name: `${clean(h.speaker)} in #${h.channelName}`, value: `${h.text ? `${h.text}\n` : 'Age-restricted channel, so the text isn’t shown here.\n'}[Jump to message](${link(guildId, h)})` }))
   }));
 }
 
-// ---- /alerts ----
-export const alertsCommand = {
-  name: 'alerts', description: 'Get a DM when someone says a word or name in this server', dm_permission: false,
-  options: [
-    { type: 1, name: 'add', description: 'Add a word or name to watch for', options: [{ type: 3, name: 'word', description: 'A name, word or short phrase, e.g. Lira. Capitals have to match.', required: true, min_length: 2, max_length: 50 }] },
-    { type: 1, name: 'remove', description: 'Stop watching for a word', options: [{ type: 3, name: 'word', description: 'One of your alert words', required: true, max_length: 50, autocomplete: true }] },
-    { type: 1, name: 'list', description: 'See your alert words in this server' }
-  ]
-};
-export function alertsAutocomplete(interaction, store) {
-  const typed = keywordKey(interaction.options.getFocused()).toLowerCase();
-  return store.list(interaction.guildId, interaction.user.id).filter(k => k.toLowerCase().includes(typed)).slice(0, 25).map(k => ({ name: k, value: k }));
-}
-export async function handleAlerts(interaction, watcher, guildId, settings = {}) {
-  if (!alertsOn(settings)) throw new UserError('Keyword alerts are turned off in this server.');
-  const store = watcher.store, playerId = interaction.user.id, sub = interaction.options.getSubcommand();
-  const mine = () => ({ name: 'Your alert words', value: fitLines(store.list(guildId, playerId).map(k => `• ${clean(k)}`)) });
-  if (sub === 'add') {
-    const r = await store.add(guildId, playerId, interaction.options.getString('word', true));
-    if (!r.added) return payload(card({ title: 'Already on your list', description: `You’re already watching for **${clean(r.word)}**.`, tone: 'neutral', fields: [mine()] }));
-    // The first word sends a test DM, so closed DMs show up now and not as silence later.
-    if (r.first || watcher.blocked.has(playerId)) {
-      try {
-        await watcher.send(playerId, payload(card({ title: '🔔 Keyword alerts are on', description: `You’ll get a DM here when someone says **${clean(r.word)}** in **${clean(watcher.serverName(guildId))}**.`, tone: 'success' })));
-        watcher.blocked.delete(playerId);
-      } catch { return payload(card({ title: '⚠️ Saved, but I can’t DM you', description: `**${clean(r.word)}** is on your list, but Discord blocked my test DM. Right-click the server icon → **Privacy Settings** → turn on **Direct Messages**, then add another word (or remove and re-add this one) to test again.`, tone: 'warning', fields: [mine()] })); }
-    }
-    return payload(card({ title: '🔔 Alert added', description: `You’ll get a DM when someone says **${clean(r.word)}** in a channel you can see. Capitals have to match, and your own posts don’t count.`, tone: 'success', fields: [mine()] }));
-  }
-  if (sub === 'remove') {
-    const word = interaction.options.getString('word', true), had = await store.remove(guildId, playerId, word);
-    if (!had) throw new UserError('That word isn’t on your list. See your words with `/alerts list`.');
-    return payload(card({ title: '🔕 Alert removed', description: `You won’t get DMs about **${clean(had)}** anymore.`, tone: 'neutral', fields: [mine()] }));
-  }
+// ---- What players do with their alerts (the /ledger panel) ----
+const need = settings => { if (!alertsOn(settings)) throw new UserError('Keyword alerts are turned off in this server.'); };
+export function alertList(store, guildId, playerId) {
   const words = store.list(guildId, playerId);
-  return payload(card({ title: '🔔 Your keyword alerts', description: words.length ? `${words.length} of ${MAX_KEYWORDS} words in this server. Whole words only, and capitals have to match.` : 'None yet. Add a name or word with `/alerts add`.', tone: 'info', fields: words.length ? [mine()] : [] }));
+  return card({ title: '🔔 Your keyword alerts', description: words.length ? `${words.length} of ${MAX_KEYWORDS} words in this server. Whole words only, and capitals have to match.` : 'None yet. Add a name or word and the Ledger DMs you when someone says it in a channel you can see.', tone: 'info',
+    fields: words.length ? [{ name: 'Your alert words', value: fitLines(words.map(k => `• ${clean(k)}`)) }] : [] });
+}
+export async function addAlert(watcher, guildId, playerId, input, settings = {}) {
+  need(settings);
+  const r = await watcher.store.add(guildId, playerId, input);
+  if (!r.added) return card({ title: 'Already on your list', description: `You’re already watching for **${clean(r.word)}**.`, tone: 'neutral' });
+  // The first word sends a test DM, so closed DMs show up now and not as silence later.
+  if (r.first || watcher.blocked.has(playerId)) {
+    try {
+      await watcher.send(playerId, payload(card({ title: '🔔 Keyword alerts are on', description: `You’ll get a DM here when someone says **${clean(r.word)}** in **${clean(watcher.serverName(guildId))}**.`, tone: 'success' })));
+      watcher.blocked.delete(playerId);
+    } catch { return card({ title: '⚠️ Saved, but I can’t DM you', description: `**${clean(r.word)}** is on your list, but Discord blocked my test DM. Right-click the server icon → **Privacy Settings** → turn on **Direct Messages**, then add another word (or remove and re-add this one) to test again.`, tone: 'warning' }); }
+  }
+  return card({ title: '🔔 Alert added', description: `You’ll get a DM when someone says **${clean(r.word)}** in a channel you can see. Capitals have to match, and your own posts don’t count.`, tone: 'success' });
+}
+export async function removeAlert(watcher, guildId, playerId, word, settings = {}) {
+  need(settings);
+  const had = await watcher.store.remove(guildId, playerId, word);
+  if (!had) throw new UserError('That word isn’t on your list.');
+  return card({ title: '🔕 Alert removed', description: `You won’t get DMs about **${clean(had)}** anymore.`, tone: 'neutral' });
 }

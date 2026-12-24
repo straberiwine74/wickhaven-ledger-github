@@ -1,13 +1,13 @@
 // RP XP: in-character posts bank base XP per character; players claim it with
-// /ledger-xp claim and apply it in Avrae with the !ledgerxp alias, which adds the
+// /ledger (Claim XP) and apply it in Avrae with the !ledgerxp alias, which adds the
 // level multiplier and gold. The Ledger then reads Avrae's signed reply to close
 // the claim. Rates are per server (/ledger-setup rewards); unset = Alluria's defaults.
 import { randomInt } from 'node:crypto';
 import { serverDay } from './activity.js';
 import { UserError, staffAllowed } from './admin.js';
-import { settingValue, serverSettings, staffRoles } from './guild-settings.js';
+import { settingValue, staffRoles } from './guild-settings.js';
 import { parseVerificationResponse } from './quest.js';
-import { card, message, clean } from './ui.js';
+import { card, message, clean, fitLines } from './ui.js';
 
 export const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const round2 = n => Math.round(n * 100) / 100;
@@ -106,14 +106,14 @@ export class RpxpStore {
   async claim({ guildId, playerId, character = null, settings = {}, time = Date.now() }) {
     const rules = rpxpRules(settings);
     if (!rules.on) throw new UserError('RP XP is turned off in this server.');
-    if (!claimOpen(rules, time)) throw new UserError(`RP XP claims open on **${dayName(rules.claimDay)}s** (UTC). Check your bank any time with \`/ledger-xp view\`.`);
+    if (!claimOpen(rules, time)) throw new UserError(`RP XP claims open on **${dayName(rules.claimDay)}s** (UTC). Check your bank any time in \`/ledger\` → **Claim XP**.`);
     return tx(this.pool, async db => {
       const banks = (await db.query('SELECT character_key,character_name,banked FROM ledger_rpxp_bank WHERE guild_id=$1 AND player_id=$2 ORDER BY character_name FOR UPDATE', [guildId, playerId])).rows;
       let bank;
       if (character) {
         const key = characterKey(character);
         bank = banks.find(b => b.character_key === key);
-        if (!bank) throw new UserError(`No RP XP is banked for **${clean(character)}**. Use \`/ledger-xp view\` to see your characters.`);
+        if (!bank) throw new UserError(`No RP XP is banked for **${clean(character)}**. Open \`/ledger\` → **Claim XP** to see your characters.`);
       } else {
         const withXP = banks.filter(b => num(b.banked) >= 1);
         if (withXP.length !== 1) throw new UserError(withXP.length ? `Choose a character: ${withXP.map(b => `**${clean(b.character_name)}**`).join(', ')}.` : 'You don\u2019t have any RP XP banked yet. Write in character and it builds up here.');
@@ -193,13 +193,6 @@ export class RpxpStore {
 
 // ---- Slash commands ----
 export const rpxpCommands = [
-  { name: 'ledger-xp', description: 'Your banked RP XP and claims', options: [
-    { type: 1, name: 'view', description: 'See the RP XP banked for each of your characters' },
-    { type: 1, name: 'claim', description: 'Claim a character\u2019s banked RP XP, then apply it in Avrae', options: [
-      { type: 3, name: 'character', description: 'Character the XP is banked under (your Tupper name)', required: false, autocomplete: true, max_length: 80 }] },
-    { type: 1, name: 'cancel', description: 'Cancel a claim you haven\u2019t used and put the XP back in the bank', options: [
-      { type: 3, name: 'code', description: 'Claim code; leave blank to cancel all your open claims', required: false, max_length: 5, min_length: 5 }] }
-  ] },
   { name: 'ledger-xp-adjust', description: 'Staff: add or remove a character\u2019s banked RP XP with a recorded reason', default_member_permissions: '0', options: [
     { type: 6, name: 'player', description: 'Player', required: true },
     { type: 3, name: 'character', description: 'Character name the XP is banked under', required: true, max_length: 80 },
@@ -209,17 +202,17 @@ export const rpxpCommands = [
 ];
 export const RPXP_COMMANDS = new Set(rpxpCommands.map(c => c.name));
 
-const claimCard = (r, rules) => card({
+const claimCard = r => card({
   title: r.existing ? '🎟️ You already have a claim open' : '🎟️ RP XP claimed',
   description: `**${fmt(r.amount)}** base XP from **${clean(r.name)}**${r.existing ? ' is waiting to be applied' : ''}.\n\nRun this in Avrae with **${clean(r.name)}** as your active character:\n\`!ledgerxp ${r.amount} ${r.code}\``,
   tone: 'success',
   fields: [{ name: 'Left in the bank', value: `${fmt(r.remaining)} XP`, inline: true }, { name: 'Claim code', value: `\`${r.code}\``, inline: true },
-    { name: 'Good to know', value: `Avrae adds your level multiplier and the gold. Wrong character? Run \`/ledger-xp cancel code:${r.code}\` to put it back.` }]
+    { name: 'Good to know', value: `Avrae adds your level multiplier and the gold. Wrong character? Cancel the claim in \`/ledger\` → **Claim XP** to put it back.` }]
 });
 
 export async function handleRpxp(interaction, ledger, guildId) {
   const store = ledger.rpxp, playerId = interaction.user.id;
-  const settings = await serverSettings(ledger, guildId), rules = rpxpRules(settings);
+  
   if (interaction.commandName === 'ledger-xp-adjust') {
     const member = await interaction.guild.members.fetch(playerId);
     if (!staffAllowed(member, await staffRoles(ledger, guildId))) throw new UserError('Only administrators or configured moderator roles can use this command.');
@@ -232,31 +225,32 @@ export async function handleRpxp(interaction, ledger, guildId) {
     return message(card({ title: `⚖️ RP XP adjustment ${r.duplicate ? 'already recorded' : 'saved'}`, description: `<@${target.id}> • **${clean(character)}**\nThe reason and your moderator ID are recorded.`, tone: r.duplicate ? 'neutral' : 'success',
       fields: [{ name: 'Bank', value: `${fmt(r.before)} → **${fmt(r.after)}** XP`, inline: true }] }));
   }
-  const sub = interaction.options.getSubcommand();
-  if (sub === 'claim') return message(claimCard(await store.claim({ guildId, playerId, character: interaction.options.getString('character'), settings }), rules));
-  if (sub === 'cancel') {
-    const code = interaction.options.getString('code');
-    const rows = await store.cancel({ guildId, playerId, code });
-    return message(card(rows.length
-      ? { title: '↩️ Claim cancelled', description: rows.map(r => `\`${r.code}\` • **${fmt(r.amount)}** XP back in **${clean(r.name)}**\u2019s bank`).join('\n') + '\nIf you already ran `!ledgerxp` for it, tell staff so the XP isn\u2019t counted twice.', tone: 'neutral' }
-      : { title: 'Nothing to cancel', description: code ? `You have no open claim with code \`${clean(code).toUpperCase()}\`.` : 'You have no open claims.', tone: 'neutral' }));
-  }
+}
+
+// ---- What players do with their own RP XP (the /ledger panel) ----
+export async function claimXP(store, { guildId, playerId, character, settings }) {
+  return claimCard(await store.claim({ guildId, playerId, character, settings }));
+}
+// code: one claim, or blank for every open claim.
+export async function cancelXP(store, { guildId, playerId, code = null }) {
+  const rows = await store.cancel({ guildId, playerId, code });
+  return card(rows.length
+    ? { title: '↩️ Claim cancelled', description: rows.map(r => `\`${r.code}\` • **${fmt(r.amount)}** XP back in **${clean(r.name)}**\u2019s bank`).join('\n') + '\nIf you already ran `!ledgerxp` for it, tell staff so the XP isn\u2019t counted twice.', tone: 'neutral' }
+    : { title: 'Nothing to cancel', description: code ? `You have no open claim with code \`${clean(code).toUpperCase()}\`.` : 'You have no open claims.', tone: 'neutral' });
+}
+export async function xpOverview(store, { guildId, playerId, settings }) {
+  const rules = rpxpRules(settings);
   const [banks, open, today] = await Promise.all([store.banks(guildId, playerId), store.openClaims(guildId, playerId), store.today(guildId, playerId)]);
-  const when = rules.anytime ? 'Claims are open any day.' : `Claims open on **${dayName(rules.claimDay)}s** (UTC)${claimOpen(rules) ? ', which is today' : ''}.`;
-  return message(card({ title: '📒 Your RP XP', description: rules.on ? `Banked base XP from your in-character posts. ${when}` : 'RP XP is turned off in this server.', tone: 'info', fields: [
-    ...(banks.length ? [{ name: 'Banked', value: banks.slice(0, 20).map(b => `**${clean(b.name)}**: ${fmt(b.banked)} XP${b.banked >= rules.minClaim ? ' ✅' : ''}`).join('\n') }] : [{ name: 'Banked', value: 'Nothing yet. Write in character with your Tupper and it builds up here.' }]),
-    ...(open.length ? [{ name: '🎟️ Waiting to be applied in Avrae', value: open.map(c => `**${clean(c.character_name)}**: \`!ledgerxp ${c.amount} ${c.code}\``).join('\n') }] : []),
+  const canClaim = rules.on && claimOpen(rules);
+  const when = rules.anytime ? 'Claims are open any day.' : `Claims open on **${dayName(rules.claimDay)}s** (UTC)${canClaim ? ', which is today' : ''}.`;
+  const embed = card({ title: '🎟️ Your RP XP', description: rules.on ? `Banked base XP from your in-character posts. ${when}` : 'RP XP is turned off in this server.', tone: 'info', fields: [
+    { name: 'Banked', value: banks.length ? fitLines(banks.map(b => `**${clean(b.name)}**: ${fmt(b.banked)} XP${b.banked >= rules.minClaim ? ' ✅' : ''}`)) : 'Nothing yet. Write in character with your Tupper and it builds up here.' },
+    ...(open.length ? [{ name: '🎟️ Waiting to be applied in Avrae', value: fitLines(open.map(c => `**${clean(c.character_name)}**: \`!ledgerxp ${c.amount} ${c.code}\``)) }] : []),
     { name: 'Today', value: `${fmt(today)}${rules.dailyCap > 0 ? ` / ${fmt(rules.dailyCap)}` : ''} XP`, inline: true },
     { name: 'Rates', value: `${fmt(rules.perWord)} per word + ${fmt(rules.perPost)} per post`, inline: true },
     { name: 'Minimum claim', value: `${fmt(rules.minClaim)} XP`, inline: true },
-    { name: 'How it works', value: '✅ = ready to claim. `/ledger-xp claim`, then run the `!ledgerxp` command it gives you. Avrae adds your level multiplier and the gold.' }] }));
-}
-
-// Autocomplete for /ledger-xp claim character.
-export async function rpxpAutocomplete(interaction, store) {
-  const typed = characterKey(interaction.options.getFocused() ?? '');
-  const banks = await store.banks(interaction.guildId, interaction.user.id);
-  return banks.filter(b => b.key.includes(typed)).slice(0, 25).map(b => ({ name: `${b.name} (${fmt(b.banked)} XP)`.slice(0, 100), value: b.name.slice(0, 80) }));
+    { name: 'How it works', value: '✅ = ready to claim. Choose a character below, then run the `!ledgerxp` command it gives you. Avrae adds your level multiplier and the gold.' }] });
+  return { embed, banks, open, canClaim };
 }
 
 // ---- Avrae !ledgerxp replies ----
@@ -327,7 +321,7 @@ export function reminderPayload(rules) {
   const card_ = card({ title: '📒 Claim your RP XP', description: rules.anytime
     ? 'A friendly reminder to claim the RP XP your characters have banked.'
     : `RP XP claims are **open today** (until midnight UTC).`, tone: 'info', fields: [
-    { name: 'How', value: '1. `/ledger-xp view` to see what each character has banked\n2. `/ledger-xp claim` for a character\n3. Run the `!ledgerxp` command it gives you, with that character active in Avrae' },
+    { name: 'How', value: '1. Open `/ledger` and click **Claim XP** to see what each character has banked\n2. Choose a character to claim for\n3. Run the `!ledgerxp` command it gives you, with that character active in Avrae' },
     { name: 'Minimum claim', value: `${fmt(rules.minClaim)} XP`, inline: true }] });
   return { ...message(card_), ...(rules.pingRole ? { content: `<@&${rules.pingRole}>`, allowedMentions: { parse: [], roles: [rules.pingRole] } } : {}) };
 }

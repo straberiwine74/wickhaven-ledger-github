@@ -94,7 +94,7 @@ export class TestLedger {
   }
   async register(guildId, playerId, name, prefix, suffix = '') {
     const input = registrationInput(name, prefix, suffix);
-    if (this.requireApproval && !(await isApproved(this.pool, guildId, playerId))) throw new UserError('Register your Tupper brackets after your first character is approved. Submit one with /ledger-character submit.');
+    if (this.requireApproval && !(await isApproved(this.pool, guildId, playerId))) throw new UserError('Register your Tupper brackets after your first character is approved. Submit one in `/ledger` → **Characters**.');
     try {
       await this.pool.query(`INSERT INTO ledger_proxy_registrations (guild_id,player_id,name_key,name,prefix,suffix)
         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (guild_id,player_id,name_key)
@@ -195,7 +195,7 @@ export class TestLedger {
     catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
   }
   // Pay held milestones for one player, or (no playerId) every player with
-  // held AP. Called by /ledger-ap and by the bot's hourly sweep.
+  // held AP. Called by /ledger and by the bot's hourly sweep.
   async settle(guildId, playerId = null, time = Date.now()) {
     const day = serverDay(new Date(time));
     const players = playerId ? [playerId] : (await this.pool.query('SELECT DISTINCT player_id FROM ledger_ap_awards WHERE guild_id=$1 AND held AND day<$2', [guildId, day])).rows.map(r => r.player_id);

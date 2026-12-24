@@ -72,7 +72,7 @@ export class CharacterStore {
       await db.query('BEGIN');
       await accountLock(db,guildId,playerId);
       const prior=(await db.query('SELECT status FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[guildId,playerId,c.nameKey])).rows[0];
-      if (prior?.status==='approved') throw new UserError('That character is already approved. Use `/ledger-character respec` to request changes.');
+      if (prior?.status==='approved') throw new UserError('That character is already approved. To change it, open `/ledger` → **Characters** and choose **Respec**.');
       if (prior?.status==='retired') throw new UserError('That character is retired. Ask staff if you want to bring them back.');
       await db.query(`INSERT INTO ledger_test_characters (guild_id,player_id,name_key,name,sheet_id,sheet_url,stats_url,sample_url,stat_set,resources)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (guild_id,player_id,name_key)
@@ -83,7 +83,7 @@ export class CharacterStore {
     finally{db.release();}
   }
   async list(guildId,playerId) {
-    return (await this.pool.query(`SELECT c.name,c.status,c.approved_at,
+    return (await this.pool.query(`SELECT c.name,c.name_key,c.status,c.approved_at,
       (SELECT r.note FROM ledger_test_character_reviews r WHERE r.guild_id=c.guild_id AND r.player_id=c.player_id AND r.name_key=c.name_key
        ORDER BY r.created_at DESC,r.request_id DESC LIMIT 1) AS review_note
       FROM ledger_test_characters c WHERE c.guild_id=$1 AND c.player_id=$2 ORDER BY c.submitted_at`,[guildId,playerId])).rows;
@@ -115,7 +115,7 @@ export class CharacterStore {
     try{
       await db.query('BEGIN');await accountLock(db,guildId,playerId);
       const c=(await db.query('SELECT * FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND name_key=$3 FOR UPDATE',[guildId,playerId,name.trim().toLowerCase()])).rows[0];
-      if(!c) throw new UserError('No character with that name belongs to your account. Check `/ledger-character list`.');
+      if(!c) throw new UserError('No character with that name belongs to your account. Check `/ledger` → **Characters**.');
       if(c.status==='retired') throw new UserError(`${c.name} is already retired.`);
       if(c.status!=='approved') throw new UserError('Only approved characters can be retired. A pending submission can simply be left unsubmitted.');
       const days=(now-new Date(c.approved_at))/86400000;
@@ -179,7 +179,7 @@ export class CharacterStore {
       if(decision==='approved') {
         const state=await progress(db,guildId,playerId,account,now);
         const used=(await db.query("SELECT count(*)::integer AS count FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND status='approved'",[guildId,playerId])).rows[0].count;
-        if(used>=state.unlocked) throw new UserError(`No available character slot: ${used}/${state.unlocked} used. Check /ledger-character slots.`);
+        if(used>=state.unlocked) throw new UserError(`No available character slot: ${used}/${state.unlocked} used. The player can see their slots in \`/ledger\` → **Characters**.`);
         await db.query('UPDATE ledger_test_character_accounts SET first_approved_at=COALESCE(first_approved_at,$3) WHERE guild_id=$1 AND player_id=$2',[guildId,playerId,now]);
       }
       await db.query('UPDATE ledger_test_characters SET status=$4,approved_at=$5,needs_publish=true WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[guildId,playerId,key,decision,decision==='approved'?now:null]);

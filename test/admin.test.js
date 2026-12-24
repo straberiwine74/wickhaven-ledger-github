@@ -22,15 +22,6 @@ test('staff authorization needs administrator or an explicitly configured role',
   assert.equal(staffAllowed(member(false,['mod']),['mod']),true);
   assert.equal(staffAllowed(member(true,[])),true);
 });
-test('self-service registration binds to invoking user without a target-user option', async () => {
-  let captured;
-  const interaction = {
-    commandName:'ledger-tupper',user:{ id:'actual-player' },
-    options:{ getSubcommand:()=>'register',getString:name=>({ name:'Ryder',prefix:'R:' })[name] }
-  };
-  await handleCommand(interaction,{ register:async (...args)=>{ captured=args; return {name:'Ryder',prefix:'R:',suffix:''}; } },'guild');
-  assert.deepEqual(captured,['guild','actual-player','Ryder','R:','']);
-});
 test('unauthorized staff command never reaches the adjustment store', async () => {
   let wrote = false;
   const interaction = {commandName:'ledger-adjust',user:{id:'p'},guild:{members:{fetch:async()=>({permissions:{has:()=>false},roles:{cache:new Map()}})}}};

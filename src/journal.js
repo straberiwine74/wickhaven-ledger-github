@@ -1,4 +1,4 @@
-// /ledger-journal: a character's expedition journal. Players see only their own
+// /quest journal: a character's expedition journal. Players see only their own
 // characters; staff can open anyone's with the player option.
 import { UserError, staffAllowed } from './admin.js';
 import { staffRoles } from './guild-settings.js';
@@ -12,10 +12,10 @@ const day=d=>new Date(d).toLocaleDateString('en-US',{timeZone:'America/Chicago',
 const ending={complete:'✅ Completed',downed:'🩸 Carried home',cancelled:'Discarded before setting out',town:'⏸️ Paused in Wickhaven',review:'Awaiting confirmation'};
 const visible=()=>Object.values(quests).filter(q=>q.status!=='hidden');
 
-export const journalCommand={name:'ledger-journal',description:'Read your character’s expedition journal',options:[
+export const journalOptions=[
   {type:3,name:'character',description:'Character name (optional if you have one approved character)',required:false,max_length:80},
   {type:3,name:'quest',description:'Show one quest in detail',required:false,choices:Object.values(quests).filter(q=>q.status!=='hidden').slice(0,25).map(q=>({name:q.name,value:q.id}))},
-  {type:6,name:'player',description:'Staff only: read another player’s journal',required:false}]};
+  {type:6,name:'player',description:'Staff only: read another player’s journal',required:false}];
 
 export async function resolveCharacter(pool,guildId,playerId,name) {
   const rows=(await pool.query("SELECT name,name_key,sheet_id,status FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 ORDER BY name",[guildId,playerId])).rows;

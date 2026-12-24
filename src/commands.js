@@ -1,33 +1,25 @@
-import { questsCommand, questCatalogue } from './quest-catalogue.js';
 import { UserError, staffAllowed } from './admin.js';
 import { serverDay } from './activity.js';
 import { characterCommands, handleCharacterCommand } from './character-commands.js';
 import { card, message, clean } from './ui.js';
-import { journalCommand, handleJournal } from './journal.js';
+import { ledgerCommand } from './player-panel.js';
+import { questCommandFor } from './quest-command.js';
 import { staffRoles, serverSettings } from './guild-settings.js';
 import { rpxpCommands, RPXP_COMMANDS, handleRpxp } from './rpxp.js';
 import { optinCommand, handleOptin } from './reaction-roles.js';
 import { sceneCommand, handleScene } from './scenes.js';
-import { alertsCommand, handleAlerts } from './alerts.js';
-import { ticketAdminCommand, handleTicketAdmin } from './tickets.js';
+import { ticketAdminCommand, handleTicketAdmin, ticketCommand, ticketsOn } from './tickets.js';
+import { eventCommand, eventsOn } from './events.js';
+import { weatherCommand, ledgerWeatherCommand, weatherOn } from './weather.js';
+import { setupCommand } from './setup-command.js';
 
 const stringOption = (name, description, required = true, max_length = 80) => ({ type: 3, name, description, required, max_length });
 export const commands = [
   ...characterCommands,
-  journalCommand,
-  questsCommand,
   ...rpxpCommands,
   optinCommand,
   sceneCommand,
-  alertsCommand,
   ticketAdminCommand,
-  { name: 'ledger-ap', description: 'View your AP balance and progress' },
-  { name: 'ledger-tupper', description: 'Register your own Tupper brackets with the Ledger', options: [
-    { type: 1, name: 'register', description: 'Add or update your own bracket registration', options: [
-      stringOption('name','Character label'), stringOption('prefix','Opening bracket, e.g. R:',false,32), stringOption('suffix','Closing bracket, if any',false,32)] },
-    { type: 1, name: 'list', description: 'List your registrations' },
-    { type: 1, name: 'remove', description: 'Remove one of your registrations', options: [stringOption('name','Registered character label')] }
-  ] },
   { name: 'ledger-adjust', description: 'Staff: adjust a player\u2019s AP with a recorded reason', default_member_permissions: '0', options: [
     { type: 6, name: 'player', description: 'Player to adjust', required: true },
     stringOption('reason','Reason for the correction; no sensitive scene text',true,300),
@@ -40,31 +32,22 @@ export const commands = [
   ] }
 ];
 
+// The commands one server gets. Off servers only get setup; live servers get what their settings
+// turn on, and quest commands only where quests are allowed.
+export function commandsFor({ mode, settings, quests = false }) {
+  const setup = setupCommand({ quests });
+  if (mode !== 'live') return [setup];
+  return [setup, ledgerCommand, ...commands, questCommandFor({ quests, feedback: Boolean(settings.quest_feedback_forum) }),
+    ticketsOn(settings) && ticketCommand, eventsOn(settings) && eventCommand, ...(weatherOn(settings) ? [weatherCommand, ledgerWeatherCommand] : [])].filter(Boolean);
+}
+
 export async function handleCommand(interaction, ledger, guildId) {
   if(characterCommands.some(c=>c.name===interaction.commandName))return handleCharacterCommand(interaction,ledger,guildId);
   if(interaction.commandName==='ledger-optin')return handleOptin(interaction,ledger.optin,guildId);
   if(interaction.commandName==='scene')return handleScene(interaction,ledger,guildId,{settings:await serverSettings(ledger,guildId)});
-  if(interaction.commandName==='alerts')return handleAlerts(interaction,ledger.alerts,guildId,await serverSettings(ledger,guildId));
   if(interaction.commandName==='ledger-tickets')return handleTicketAdmin(interaction,ledger.tickets,guildId);
   if(RPXP_COMMANDS.has(interaction.commandName))return handleRpxp(interaction,ledger,guildId);
-  if(interaction.commandName==='ledger-journal')return handleJournal(interaction,ledger,guildId);
-  if(interaction.commandName==='ledger-quests'){const s=await serverSettings(ledger,guildId);return questCatalogue(interaction,undefined,{QUEST_CHANNEL_ID:s.quest_channel,QUEST_TEST_CHANNEL_ID:s.quest_test_channel});}
   const playerId = interaction.user.id;
-  if (interaction.commandName === 'ledger-tupper') {
-    const sub = interaction.options.getSubcommand();
-    if (sub === 'register') {
-      const input = await ledger.register(guildId,playerId,interaction.options.getString('name',true),interaction.options.getString('prefix') ?? '',interaction.options.getString('suffix') ?? '');
-      return message(card({title:'🏷️ Brackets registered',description:`**${clean(input.name)}** is now linked to your account. The Ledger uses this to match your future Tupper messages.`,tone:'success',fields:[
-        {name:'Prefix',value:'`'+JSON.stringify(input.prefix)+'`',inline:true},{name:'Suffix',value:'`'+JSON.stringify(input.suffix)+'`',inline:true},
-        {name:'Good to know',value:'This doesn\u2019t create or approve a character, check your Tupper\u2019s display name, or grant a character slot. Your Tupperbox settings are unchanged.'}]}));
-    }
-    if (sub === 'remove') return await ledger.unregister(guildId,playerId,interaction.options.getString('name',true))
-      ? message(card({title:'🏷️ Registration removed',description:'Those brackets are no longer linked to your account. Saved AP is unchanged.',tone:'neutral'}))
-      : message(card({title:'Registration not found',description:'No registration with that name exists on your account. Use `/ledger-tupper list` to see your saved names.',tone:'neutral'}));
-    const rows = await ledger.registrations(guildId,playerId);
-    return message(card({title:'🏷️ Your registered brackets',description:rows.length?`${rows.length} registration${rows.length===1?'':'s'} on your account.`:'No brackets registered yet. Use `/ledger-tupper register` to add one.',tone:'info',
-      fields:rows.slice(0,25).map(r=>({name:clean(r.name),value:'`'+`${JSON.stringify(r.prefix)}text${JSON.stringify(r.suffix)}`+'`',inline:true}))}));
-  }
   if (interaction.commandName === 'ledger-adjust' || interaction.commandName === 'ledger-audit') {
     const member = await interaction.guild.members.fetch(playerId);
     if (!staffAllowed(member, await staffRoles(ledger, guildId))) throw new UserError('Only administrators or configured moderator roles can use this command.');
@@ -90,11 +73,5 @@ export async function handleCommand(interaction, ledger, guildId) {
     return message(card({title:'⚖️ AP adjustment history',description:rows.length?`<@${target.id}> • most recent first`:`No AP adjustments recorded for <@${target.id}>.`,tone:'info',
       fields:rows.slice(0,20).map(r=>({name:`${r.day} • ${r.words ? `+${r.words} words (${r.delta > 0 ? '+' : ''}${r.delta} AP)` : `${r.delta > 0 ? '+' : ''}${r.delta} AP`} (${r.before_ap} → ${r.after_ap})`,value:`${clean(r.reason)}\nModerator: <@${r.moderator_id}>`}))}));
   }
-  if (ledger.settle) await ledger.settle(guildId,playerId);
-  const s = await ledger.status(guildId,playerId);
-  return message(card({title:'📒 Your AP',description:'Your progress toward new character slots.',tone:'info',fields:[
-    {name:'Today',value:`**${s.today}** / 4 AP`,inline:true},{name:'Total',value:`**${s.total}** AP`,inline:true},{name:'Active days',value:`**${s.active_days}**`,inline:true},
-    {name:'Words toward next AP',value:`${s.remainder} / 300`,inline:true},{name:'Daily reset',value:'Midnight UTC',inline:true},
-    ...(s.held?[{name:'⏳ Held for tomorrow',value:`**${s.held}** quest AP earned at the daily cap. It\u2019s added on your next day with room.`}]:[])]}));
+  throw new UserError('Unknown command.');
 }
-

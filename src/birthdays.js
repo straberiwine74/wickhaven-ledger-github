@@ -1,30 +1,23 @@
-// /birthday: players save a month and day (no year). Shortly after midnight
+// Birthdays: players save a month and day (no year) in /ledger. Shortly after midnight
 // Chicago time, the Ledger posts one shout-out for everyone with a birthday
 // that day and gives them the Birthday role, which comes off the next day.
 // Feb 29 birthdays are celebrated on Feb 28 in non-leap years.
 // Settings (per server): birthday_channel (birthdays are off without it), birthday_role
 // (optional), display_name (falls back to the Discord server name).
-import { MessageFlags } from 'discord.js';
 import { centralDay } from './activity.js';
-import { card, message, notice } from './ui.js';
+import { UserError } from './admin.js';
+import { card } from './ui.js';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-export const birthdayCommand = {
-  name: 'birthday',
-  description: 'Save your birthday for a shout-out',
-  options: [
-    { type: 1, name: 'set', description: 'Save or change your birthday (month and day only)', options: [
-      { type: 4, name: 'month', description: 'Month', required: true, choices: MONTHS.map((name, i) => ({ name, value: i + 1 })) },
-      { type: 4, name: 'day', description: 'Day of the month', required: true, min_value: 1, max_value: 31 }] },
-    { type: 1, name: 'view', description: 'See the birthday you have saved' },
-    { type: 1, name: 'remove', description: 'Remove your birthday' }
-  ]
-};
-
-// Registered per server, so the description can name it (Discord caps it at 100 characters).
-export const birthdayCommandFor = name => ({ ...birthdayCommand, description: `Save your birthday for a shout-out in ${name}`.slice(0, 100) });
+// Reads a month typed as a name ("March", "mar") or a number. Returns 1-12, or null.
+export function parseMonth(text) {
+  const t = String(text ?? '').trim().toLowerCase().replace(/\.$/, '');
+  if (/^\d{1,2}$/.test(t)) return +t >= 1 && +t <= 12 ? +t : null;
+  const i = t.length < 3 ? -1 : MONTHS.findIndex(m => m.toLowerCase().startsWith(t));
+  return i < 0 ? null : i + 1;
+}
 
 export const birthdaySchema = [
   `CREATE TABLE IF NOT EXISTS ledger_birthdays (guild_id text NOT NULL, player_id text NOT NULL,
@@ -59,22 +52,21 @@ export class Birthdays {
   async get(playerId) { return (await this.pool.query('SELECT month,day FROM ledger_birthdays WHERE guild_id=$1 AND player_id=$2', [this.guildId, playerId])).rows[0] ?? null; }
   async remove(playerId) { return (await this.pool.query('DELETE FROM ledger_birthdays WHERE guild_id=$1 AND player_id=$2', [this.guildId, playerId])).rowCount ?? 0; }
 
-  // Slash command handler. Replies privately.
-  async command(interaction) {
-    const sub = interaction.options.getSubcommand();
-    let payload;
-    if (sub === 'set') {
-      const month = interaction.options.getInteger('month', true), day = interaction.options.getInteger('day', true);
-      if (!validBirthday(month, day)) payload = notice('Not a real date', `${MONTHS[month - 1]} doesn’t have a day ${day}. Try again.`, 'neutral');
-      else { await this.set(interaction.user.id, month, day); payload = message(card({ title: '🎂 Birthday saved', description: `**${formatBirthday(month, day)}**. On your birthday, ${this.serverName(interaction.guild)} raises a tankard in your honor in <#${this.channelId}>.`, tone: 'success', footer: 'Only the month and day are saved. Use /birthday remove to opt out anytime.' })); }
-    } else if (sub === 'view') {
-      const b = await this.get(interaction.user.id);
-      payload = message(card({ title: '🎂 Your birthday', description: b ? `**${formatBirthday(b.month, b.day)}**` : 'No birthday saved. Use `/birthday set` to add one.', tone: 'info' }));
-    } else {
-      const removed = await this.remove(interaction.user.id);
-      payload = message(card({ title: removed ? 'Birthday removed' : 'Nothing to remove', description: removed ? 'You won’t get a birthday shout-out.' : 'You didn’t have a birthday saved.', tone: 'neutral' }));
-    }
-    await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+  // The /ledger panel's birthday page. month and day are what the player typed.
+  async save(playerId, monthText, dayText, guild) {
+    const month = parseMonth(monthText), day = /^\d{1,2}$/.test(String(dayText).trim()) ? Number(dayText) : NaN;
+    if (!month) throw new UserError('Write the month as a name or number, like March or 3.');
+    if (!validBirthday(month, day)) throw new UserError(`${MONTHS[month - 1]} doesn’t have a day ${String(dayText).trim() || '(blank)'}. Try again.`);
+    await this.set(playerId, month, day);
+    return card({ title: '🎂 Birthday saved', description: `**${formatBirthday(month, day)}**. On your birthday, ${this.serverName(guild)} raises a tankard in your honor in <#${this.channelId}>.`, tone: 'success', footer: 'Only the month and day are saved.' });
+  }
+  async view(playerId) {
+    const b = await this.get(playerId);
+    return { saved: b, embed: card({ title: '🎂 Your birthday', description: b ? `**${formatBirthday(b.month, b.day)}**` : 'No birthday saved. Add one for a shout-out on the day.', tone: 'info', footer: 'Only the month and day are saved.' }) };
+  }
+  async forget(playerId) {
+    const removed = await this.remove(playerId);
+    return card({ title: removed ? 'Birthday removed' : 'Nothing to remove', description: removed ? 'You won’t get a birthday shout-out.' : 'You didn’t have a birthday saved.', tone: 'neutral' });
   }
 
   // Runs every few minutes. Each birthday is celebrated once per day, even across restarts.

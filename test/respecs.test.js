@@ -4,7 +4,6 @@ import { PGlite } from '@electric-sql/pglite';
 import { Collection, ChannelType } from 'discord.js';
 import { TestLedger } from '../src/store.js';
 import { Respecs, respecPayload, respecInteraction, respecThreadName } from '../src/respecs.js';
-import { characterCommands } from '../src/character-commands.js';
 
 const g='1566203164464513104',ch='1553532263830917262',role='1553523287412449310';
 const link=`https://discord.com/channels/${g}/1566206538563981483/1566255808382238942`;
@@ -29,10 +28,6 @@ async function setup(){
   const d=discord();ledger.respecs=new Respecs(pool,d.client,{guildId:g,channelId:ch,roleId:role});await ledger.respecs.init();
   return {db,ledger,d};
 }
-test('respec command takes a name and the requested changes',()=>{
-  const sub=characterCommands.find(c=>c.name==='ledger-character').options.find(o=>o.name==='respec');
-  assert.deepEqual(sub.options.map(o=>o.name),['name','changes']);
-});
 test('respec requests need an approved character and update the open request instead of duplicating',async()=>{
   const {db,ledger}=await setup();const s=ledger.respecs.store;
   try{

@@ -9,27 +9,6 @@ const statusTone={pending:'pending',approved:'success',rejected:'warning',retire
 const str=(name,description,max_length=80)=>({type:3,name,description,required:true,max_length});
 const target={type:6,name:'player',description:'Submitting player',required:true};
 export const characterCommands=[
-  {name:'ledger-character',description:'Submit a character or view your slots',options:[
-    {type:1,name:'submit',description:'Submit links for staff review; this does not import a sheet',options:[
-      str('name','Character name'),str('sheet','D&D Beyond character URL',300),
-      str('stats','Discord message link containing the three stat sets',300),
-      {type:4,name:'set',description:'Chosen stat set; also react to the roll post',required:true,min_value:1,max_value:3}
-    ]},
-    {type:1,name:'list',description:'View your submitted characters'},
-    {type:1,name:'publish',description:'Publish or repair your saved review post',options:[str('name','Submitted character name')]},
-    {type:1,name:'resubmit',description:'Return a corrected character to pending review',options:[str('name','Submitted character name')]},
-    {type:1,name:'slots',description:'View your character slots and unlock progress'},
-    {type:1,name:'respec',description:'Ask staff to change parts of an approved character',options:[
-      str('name','Approved character name'),
-      {type:3,name:'changes',description:'What you want to change and why',required:true,min_length:10,max_length:1000}
-    ]},
-    {type:1,name:'retire',description:'Retire one of your approved characters and free its slot',options:[
-      str('name','Approved character name'),
-      {type:3,name:'fate',description:'Retired (after two weeks of play) or Deceased (died in play)',required:true,choices:[{name:'Retired',value:'retired'},{name:'Deceased',value:'deceased'}]},
-      {type:5,name:'confirm',description:'Confirm: this can\u2019t be undone without staff help',required:true},
-      {type:3,name:'note',description:'Optional: how they leave the story (shared with staff)',required:false,max_length:300}
-    ]}
-  ]},
   {name:'ledger-review',description:'Staff: inspect a character submission',default_member_permissions:'0',options:[target,str('name','Submitted character name')]},
   {name:'ledger-approve',description:'Staff: approve a reviewed submission',default_member_permissions:'0',options:[target,str('name','Submitted character name'),
     {type:5,name:'verified',description:'Confirm you manually checked the sheet, rolls and creation rules',required:true},str('note','Review note; do not include sensitive RP text',300)]},
@@ -46,7 +25,7 @@ export function retireNotice(r,playerId){
   fields.push({name:'Staff to-do',value:`In the character directory, change ${clean(r.name)}\u2019s tag from **Active** to **${label}**.`});
   return message(card({title:`${r.fate==='deceased'?'🪦':'🌅'} Character ${label.toLowerCase()}: ${clean(r.name)}`,description:'The Ledger freed this character\u2019s slot.',tone:'neutral',fields}));
 }
-function formatSlots(s){
+export function formatSlots(s){
   const first=s.firstApproval?new Date(s.firstApproval).toISOString().slice(0,10):'Not yet approved';
   const fields=[
     {name:'Slots in use',value:`**${s.approved}** / ${s.unlocked}`,inline:true},
@@ -57,54 +36,46 @@ function formatSlots(s){
   if(s.bonus)fields.push({name:'🎁 Staff-granted slots',value:`+${s.bonus} on top of the ${s.earned} earned through play`,inline:true});
   if(s.next) fields.push({name:'🔓 Next slot needs all three',value:`${s.next.days} elapsed days • ${s.next.ap} total AP • ${s.next.active} active days\n**Still to go:** ${Math.max(0,s.next.days-s.elapsedDays)} days, ${Math.max(0,s.next.ap-s.totalAP)} AP, ${Math.max(0,s.next.active-s.activeDays)} active days`});
   else fields.push({name:'🔓 All four earned slots unlocked',value:'Nothing left to unlock.'});
-  return message(card({title:'🧙 Your character slots',description:'Earned slots stay unlocked.',tone:'info',fields}));
+  return card({title:'🧙 Your character slots',description:'Earned slots stay unlocked.',tone:'info',fields});
 }
+// ---- What players do with their own characters (the /ledger panel) ----
+export async function submitCharacter(ledger,guildId,playerId,{name,sheet,stats,set}){
+  const c=await ledger.characters.submit(guildId,playerId,{name,sheet,stats,set,resources:'equipment'});
+  let publication;
+  try{publication=ledger.reviewPosts?await ledger.reviewPosts.sync(playerId,c.name):'Public review posting isn\u2019t set up yet. Ask an administrator.';}
+  catch(error){publication=`Saved, but the review post couldn\u2019t be confirmed. It\u2019s queued for retry. ${error instanceof UserError?error.message:'Check bot permissions in the review channel.'}`;}
+  return card({title:`📥 Submitted: ${clean(c.name)}`,description:'Your character is waiting for staff review. This isn\u2019t an approval or an Avrae import yet.',tone:'pending',fields:[{name:'Status',value:'Pending review',inline:true},{name:'Your review thread',value:`${publication}\nOnly you and staff can see it. Updates and questions happen there.`}]});
+}
+export async function publishCharacter(ledger,guildId,playerId,name){
+  if(!ledger.reviewPosts)throw new UserError('Public review posting is not configured.');
+  return card({title:'📌 Review post ready',description:await ledger.reviewPosts.sync(playerId,name),tone:'info'});
+}
+export async function resubmitCharacter(ledger,guildId,playerId,name){
+  const c=await ledger.characters.resubmit(guildId,playerId,name);
+  let post='The review post update is queued.';
+  if(ledger.reviewPosts)try{post=await ledger.reviewPosts.sync(playerId,c.name);}catch{}
+  return card({title:`🔁 Resubmitted: ${clean(c.name)}`,description:'Your character is back in the review queue, and staff have been alerted.',tone:'pending',fields:[{name:'Status',value:'Pending review',inline:true},{name:'Review post',value:post},{name:'Good to know',value:'This reuses your saved links and stat set. If those changed, use **Submit a character** again with the same name.'}]});
+}
+export async function respecCharacter(ledger,guildId,playerId,name,changes,requestId){
+  if(!ledger.respecs)throw new UserError('Respecs aren\u2019t set up yet. Ask an administrator.');
+  const r=await ledger.respecs.store.request(guildId,playerId,name,changes,requestId);
+  let link;
+  try{link=await ledger.respecs.publish(r,r.updated?'pending':null);}catch(e){link=`Saved, but the review thread couldn\u2019t be created. ${e instanceof UserError?e.message:'Let a Moderator know.'}`;}
+  return card({title:`🔁 Respec ${r.updated?'updated':'requested'}: ${clean(r.name)}`,description:'Staff will review it in your private thread. Only you and staff can see it.',tone:'pending',fields:[{name:'Your respec thread',value:link},{name:'Good to know',value:'Keep playing your character as-is until the respec is approved.'}]});
+}
+export async function retireCharacter(ledger,guildId,playerId,name,{fate,note='',confirmed=false}){
+  if(!confirmed)throw new UserError('Type RETIRE in the confirm box to retire this character. Nothing was changed.');
+  const r=await ledger.characters.retire(guildId,playerId,name,{fate,reason:note});
+  const label=r.fate==='deceased'?'Deceased':'Retired';
+  let staff='Staff notices aren\u2019t set up. Let a Moderator know.';
+  if(ledger.staffNotice)try{await ledger.staffNotice(retireNotice(r,playerId));staff='Staff have been notified and will update your character in the directory.';}catch{staff='Saved, but the staff notice couldn\u2019t be posted. Let a Moderator know.';}
+  return card({title:`${r.fate==='deceased'?'🪦':'🌅'} ${label}: ${clean(r.name)}`,description:'Their record is kept, and their character slot is free again.',tone:'neutral',fields:[{name:'Staff',value:staff},{name:'Good to know',value:'Ask staff if you ever want to bring them back.'}]});
+}
+export const characterLine=r=>`**${statusName[r.status]}**${r.status==='rejected'&&r.review_note?'\nChanges requested: '+clean(r.review_note):''}`;
+
 export async function handleCharacterCommand(interaction,ledger,guildId){
   const playerId=interaction.user.id;
   const store=ledger.characters;
-  if(interaction.commandName==='ledger-character'){
-    const sub=interaction.options.getSubcommand();
-    if(sub==='submit'){
-      const c=await store.submit(guildId,playerId,{
-        name:interaction.options.getString('name',true),sheet:interaction.options.getString('sheet',true),
-        stats:interaction.options.getString('stats',true),
-        set:interaction.options.getInteger('set',true),resources:'equipment'
-      });
-      let publication;
-      try{publication=ledger.reviewPosts?await ledger.reviewPosts.sync(playerId,c.name):'Public review posting isn\u2019t set up yet. Ask an administrator.';}
-      catch(error){publication=`Saved, but the review post couldn\u2019t be confirmed. It\u2019s queued for retry. ${error instanceof UserError?error.message:'Check bot permissions in the review channel.'}`;}
-      return message(card({title:`📥 Submitted: ${clean(c.name)}`,description:'Your character is waiting for staff review. This isn\u2019t an approval or an Avrae import yet.',tone:'pending',fields:[{name:'Status',value:'Pending review',inline:true},{name:'Your review thread',value:`${publication}\nOnly you and staff can see it. Updates and questions happen there.`}]}));
-    }
-    if(sub==='publish'){
-      if(!ledger.reviewPosts)throw new UserError('Public review posting is not configured.');
-      return message(card({title:'📌 Review post ready',description:await ledger.reviewPosts.sync(playerId,interaction.options.getString('name',true)),tone:'info'}));
-    }
-    if(sub==='resubmit'){
-      const c=await store.resubmit(guildId,playerId,interaction.options.getString('name',true));
-      let notice='The review post update is queued.';
-      if(ledger.reviewPosts)try{notice=await ledger.reviewPosts.sync(playerId,c.name);}catch{}
-      return message(card({title:`🔁 Resubmitted: ${clean(c.name)}`,description:'Your character is back in the review queue, and staff have been alerted.',tone:'pending',fields:[{name:'Status',value:'Pending review',inline:true},{name:'Review post',value:notice},{name:'Good to know',value:'This reuses your saved links and stat set. Use `/ledger-character submit` again if those changed.'}]}));
-    }
-    if(sub==='slots')return formatSlots(await store.slots(guildId,playerId));
-    if(sub==='respec'){
-      if(!ledger.respecs)throw new UserError('Respecs aren\u2019t set up yet. Ask an administrator.');
-      const r=await ledger.respecs.store.request(guildId,playerId,interaction.options.getString('name',true),interaction.options.getString('changes',true),interaction.id);
-      let link;
-      try{link=await ledger.respecs.publish(r,r.updated?'pending':null);}catch(e){link=`Saved, but the review thread couldn\u2019t be created. ${e instanceof UserError?e.message:'Let a Moderator know.'}`;}
-      return message(card({title:`🔁 Respec ${r.updated?'updated':'requested'}: ${clean(r.name)}`,description:'Staff will review it in your private thread. Only you and staff can see it.',tone:'pending',fields:[{name:'Your respec thread',value:link},{name:'Good to know',value:'Keep playing your character as-is until the respec is approved.'}]}));
-    }
-    if(sub==='retire'){
-      if(!interaction.options.getBoolean('confirm',true))throw new UserError('Set confirm to True to retire this character. Nothing was changed.');
-      const r=await store.retire(guildId,playerId,interaction.options.getString('name',true),{fate:interaction.options.getString('fate',true),reason:interaction.options.getString('note')??''});
-      const label=r.fate==='deceased'?'Deceased':'Retired';
-      let staff='Staff notices aren\u2019t set up. Let a Moderator know.';
-      if(ledger.staffNotice)try{await ledger.staffNotice(retireNotice(r,playerId));staff='Staff have been notified and will update your character in the directory.';}catch{staff='Saved, but the staff notice couldn\u2019t be posted. Let a Moderator know.';}
-      return message(card({title:`${r.fate==='deceased'?'🪦':'🌅'} ${label}: ${clean(r.name)}`,description:'Their record is kept, and their character slot is free again.',tone:'neutral',fields:[{name:'Staff',value:staff},{name:'Good to know',value:'Ask staff if you ever want to bring them back.'}]}));
-    }
-    const rows=await store.list(guildId,playerId);
-    return message(card({title:'🧙 Your characters',description:rows.length?`${rows.length} submitted`:'No submissions yet. Use `/ledger-character submit` to send one in.',tone:'info',
-      fields:rows.slice(0,25).map(r=>({name:clean(r.name),value:`**${statusName[r.status]}**${r.status==='rejected'&&r.review_note?'\nChanges requested: '+clean(r.review_note):''}`,inline:r.status!=='rejected'}))}));
-  }
   const member=await interaction.guild.members.fetch(playerId);
   const settings=await serverSettings(ledger,guildId);
   if(!staffAllowed(member,settings.staff_roles??[]))throw new UserError('Only administrators or configured moderator roles can review characters.');

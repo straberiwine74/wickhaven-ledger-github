@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { Birthdays, validBirthday, celebratedOn, birthdayCommand, birthdayCommandFor } from '../src/birthdays.js';
+import { Birthdays, validBirthday, celebratedOn, parseMonth } from '../src/birthdays.js';
 
-test('/birthday has set, view and remove; only real dates are accepted',()=>{
-  assert.deepEqual(birthdayCommand.options.map(o=>o.name),['set','view','remove']);
+test('only real dates are accepted, and months can be names or numbers',()=>{
+  assert.deepEqual(['March','mar','3','12','ma','13','0',''].map(parseMonth),[3,3,3,12,null,null,null,null]);
   assert.ok(validBirthday(2,29));assert.ok(!validBirthday(2,30));assert.ok(!validBirthday(4,31));assert.ok(validBirthday(12,31));
 });
 test('Feb 29 birthdays are celebrated on Feb 28 in non-leap years only',()=>{
@@ -40,13 +40,9 @@ test('one shout-out per day, role added then removed the next day, never repeate
     assert.deepEqual(await b.run(new Date('2026-11-10T06:15:00Z')),['p1']);assert.equal(posts.length,2);
   }finally{await db.close();}
 });
-test('birthday text uses the display name, else the Discord server name; the command names the server',()=>{
+test('birthday text uses the display name, else the Discord server name',()=>{
   const b=(displayName)=>new Birthdays({},{}, {guildId:'g',channelId:'c',displayName});
   assert.equal(b('Wickhaven').serverName({name:'The Chronicles of Thaleryn'}),'Wickhaven');
   assert.equal(b('').serverName({name:'Moonfall'}),'Moonfall');
   assert.equal(b(undefined).serverName(null),'the server');
-  assert.equal(birthdayCommandFor('Moonfall').description,'Save your birthday for a shout-out in Moonfall');
-  assert.ok(birthdayCommandFor('x'.repeat(200)).description.length<=100);
-  assert.deepEqual(birthdayCommandFor('Moonfall').options,birthdayCommand.options);
-  assert.ok(!JSON.stringify(birthdayCommand).includes('Wickhaven'));
 });

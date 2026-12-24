@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { PermissionFlagsBits as P } from 'discord.js';
-import { AlertStore, AlertWatcher, keywordPattern, checkKeyword, excerpt, alertCard, handleAlerts, alertsAutocomplete, alertsOn } from '../src/alerts.js';
+import { AlertStore, AlertWatcher, keywordPattern, checkKeyword, excerpt, alertCard, addAlert, removeAlert, alertList, alertsOn } from '../src/alerts.js';
 
 const G = '1566203164464513104', G2 = '1566203164464513999', CH = '1570000000000000100';
 const SHERI = '1111111111111111111', SAM = '2222222222222222222', PAT = '3333333333333333333';
@@ -113,17 +113,15 @@ test('excerpts hide spoilers and center on the word', () => {
   assert.equal(excerpt('Lira ||dies||', keywordPattern('Lira')), 'Lira [spoiler]');
   assert.equal(alertCard(Array.from({ length: 12 }, () => ({ keywords: ['Lira'], speaker: 'S', channelName: 'c', channelId: CH, messageId: '1', text: 'z'.repeat(240) })), G, 'K').embeds[0].fields.length, 8);
 });
-test('/alerts add, list, remove; test DM; server switch', async () => {
+test('adding, listing and removing alerts; test DM; server switch', async () => {
   const { store, w, sent } = await setup();
-  const ix = (sub, word) => ({ guildId: G, user: { id: SHERI }, options: { getSubcommand: () => sub, getString: () => word, getFocused: () => 'LI' } });
-  let r = await handleAlerts(ix('add', 'Lira'), w, G); assert.match(r.embeds[0].title, /Alert added/); assert.equal(sent.length, 1);
-  await handleAlerts(ix('add', 'Aren'), w, G); assert.equal(sent.length, 1, 'only the first word sends a test DM');
-  r = await handleAlerts(ix('list'), w, G); assert.match(r.embeds[0].fields[0].value, /• Aren\n• Lira/);
-  assert.deepEqual(alertsAutocomplete(ix(), store), [{ name: 'Lira', value: 'Lira' }]);
-  await handleAlerts(ix('remove', 'Lira'), w, G); assert.deepEqual(store.list(G, SHERI), ['Aren']);
-  await assert.rejects(handleAlerts(ix('remove', 'Nope'), w, G), /isn’t on your list/);
-  await assert.rejects(handleAlerts(ix('list'), w, G, { keyword_alerts: 'off' }), /turned off/);
+  assert.match((await addAlert(w, G, SHERI, 'Lira')).title, /Alert added/); assert.equal(sent.length, 1);
+  await addAlert(w, G, SHERI, 'Aren'); assert.equal(sent.length, 1, 'only the first word sends a test DM');
+  assert.match(alertList(store, G, SHERI).fields[0].value, /• Aren\n• Lira/);
+  await removeAlert(w, G, SHERI, 'Lira'); assert.deepEqual(store.list(G, SHERI), ['Aren']);
+  await assert.rejects(removeAlert(w, G, SHERI, 'Nope'), /isn’t on your list/);
+  await assert.rejects(addAlert(w, G, SHERI, 'Lira', { keyword_alerts: 'off' }), /turned off/);
   assert.ok(alertsOn({})); assert.ok(!alertsOn({ keyword_alerts: 'off' }));
   const closed = await setup({ fail: 50007 });
-  r = await handleAlerts(ix('add', 'Lira'), closed.w, G); assert.match(r.embeds[0].title, /can’t DM you/);
+  assert.match((await addAlert(closed.w, G, SHERI, 'Lira')).title, /can’t DM you/);
 });

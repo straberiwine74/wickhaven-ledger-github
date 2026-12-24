@@ -3,28 +3,30 @@ import pg from 'pg';
 import { TestLedger } from './store.js';
 import { countWords, serverDay } from './activity.js';
 import { ProxyTracker, isAppReply } from './proxy.js';
-import { commands, handleCommand } from './commands.js';
+import { commands, commandsFor, handleCommand } from './commands.js';
+import { handlePlayerPanel, isPlayerPanel } from './player-panel.js';
+import { handleQuest } from './quest-command.js';
 import { UserError } from './admin.js';
 import { ReviewPosts, missingReviewPermissions } from './review-posts.js';
 import { reviewInteraction } from './review-interactions.js';
 import { Respecs, respecInteraction, respecSchema } from './respecs.js';
 import { CharacterNotifications } from './character-notifications.js';
 import { installQuests } from './quest-discord.js';
-import { QuestFeedback, questFeedbackCommand, questFeedbackSchema } from './quest-feedback.js';
-import { Birthdays, birthdayCommandFor, birthdaySchema } from './birthdays.js';
+import { QuestFeedback, questFeedbackSchema } from './quest-feedback.js';
+import { Birthdays, birthdaySchema } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
-import { setupCommand, handleSetup, canSetup, saveApprovalForm, saveGreetingForm } from './setup-command.js';
+import { handleSetup, canSetup, saveApprovalForm, saveGreetingForm } from './setup-command.js';
 import { approvalForm, APPROVAL_FORM } from './approval-welcome.js';
 import { GREETINGS, greetingForm, parseGreetingForm, sendGreeting, memberEventsAllowed } from './greetings.js';
-import { AlertStore, AlertWatcher, alertsAutocomplete, alertsOn } from './alerts.js';
+import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
-import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
+import { RpxpStore, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
-import { WeatherStore, weatherCommand, ledgerWeatherCommand, WEATHER_COMMANDS, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
-import { EventStore, EventBoard, eventCommand, eventsOn } from './events.js';
-import { TicketStore, ticketCommand, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
+import { WeatherStore, WEATHER_COMMANDS, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
+import { EventStore, EventBoard, eventsOn } from './events.js';
+import { TicketStore, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
 
 // Bot-wide .env values. Everything server-specific lives in each server's settings.
 // DISCORD_GUILD_ID (optional): the original server; its old .env values were imported
@@ -40,7 +42,6 @@ const snowflakes = v => String(v ?? '').split(',').map(x => x.trim()).filter(x =
 const questGuilds = new Set(snowflakes(process.env.QUEST_GUILD_IDS ?? DISCORD_GUILD_ID));
 const questsOn = guildId => questGuilds.has(guildId);
 const AVRAE = /^\d{17,20}$/.test(process.env.AVRAE_BOT_ID ?? '') ? process.env.AVRAE_BOT_ID : null;
-const QUEST_COMMANDS = new Set(['ledger-quests', 'ledger-journal']);
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 15000 });
 pool.on('error', () => console.error('Database connection error; no credentials logged.'));
@@ -109,23 +110,9 @@ async function buildServer(guildId) {
   servers.set(guildId, rt);
   return rt;
 }
-// Off servers only get /ledger-setup. Live servers get everything their settings turn on;
-// quest commands only where quests are allowed.
-function commandsFor(guild, rt) {
-  const quests = questsOn(guild.id), list = [setupCommand({ quests })];
-  if (rt.config.mode === 'live') {
-    list.push(...commands.filter(c => (quests || !QUEST_COMMANDS.has(c.name)) && (c.name !== 'alerts' || alertsOn(rt.settings))));
-    if (rt.questFeedback) list.push(questFeedbackCommand);
-    if (rt.birthdays) list.push(birthdayCommandFor(rt.settings.display_name || guild.name));
-    if (ticketsOn(rt.settings)) list.push(ticketCommand);
-    if (eventsOn(rt.settings)) list.push(eventCommand);
-    if (weatherOn(rt.settings)) list.push(weatherCommand, ledgerWeatherCommand);
-  }
-  return list;
-}
 const registered = new Map();
 async function registerCommands(guild, rt) {
-  const list = commandsFor(guild, rt), signature = JSON.stringify(list);
+  const list = commandsFor({ mode: rt.config.mode, settings: rt.settings, quests: questsOn(guild.id) }), signature = JSON.stringify(list);
   if (registered.get(guild.id) === signature) return; // only when the set changes (Discord limits re-registering)
   await guild.commands.set(list);
   registered.set(guild.id, signature);
@@ -304,11 +291,9 @@ client.on(Events.InteractionCreate, async interaction => {
   if (!guildId) return;
   const rt = server(guildId), off = !rt?.live.live;
   if (interaction.isAutocomplete()) {
-    if (interaction.commandName === 'ledger-xp' && !off) await interaction.respond(await rpxpAutocomplete(interaction, ledger.rpxp).catch(() => [])).catch(() => {});
-    else if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
+    if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
     else if (['ticket', 'ledger-tickets'].includes(interaction.commandName) && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'ledger-event' && !off) await interaction.respond(await ledger.events.autocomplete(interaction).catch(() => [])).catch(() => {});
-    else if (interaction.commandName === 'alerts' && !off) await interaction.respond(alertsAutocomplete(interaction, ledger.alerts.store)).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;
   }
@@ -359,9 +344,24 @@ client.on(Events.InteractionCreate, async interaction => {
     }
     return;
   }
+  if (isPlayerPanel(interaction) || (interaction.isChatInputCommand() && interaction.commandName === 'ledger')) {
+    if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
+    return void await handlePlayerPanel(interaction, { ledger: rt.ledger, guildId, settings: rt.settings, birthdays: rt.birthdays });
+  }
   if (interaction.isChatInputCommand() && interaction.commandName === 'quest') {
-    if (off || !rt.questFeedback) return void interaction.reply({ ...notice('Quest feedback is off', 'Ask an administrator to set it up.', 'neutral'), flags: MessageFlags.Ephemeral }).catch(() => {});
-    try { await rt.questFeedback.start(interaction); } catch { console.error('Quest feedback form could not open.'); }
+    if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
+    if (interaction.options.getSubcommand() === 'rate') {
+      if (!rt.questFeedback) return void interaction.reply(ephemeral(notice('Quest ratings are off', 'Ask an administrator to set the quest feedback forum.', 'neutral'))).catch(() => {});
+      try { await rt.questFeedback.start(interaction); } catch { console.error('Quest feedback form could not open.'); }
+      return;
+    }
+    try {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await interaction.editReply(await handleQuest(interaction, rt.ledger, guildId, { quests: questsOn(guildId), settings: rt.settings }));
+    } catch (error) {
+      if (!(error instanceof UserError)) console.error(`Quest command did not complete: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`);
+      if (interaction.deferred) await interaction.editReply(notice('Quest command not completed', error instanceof UserError ? error.message : 'Something went wrong. Try again in a moment.')).catch(() => {});
+    }
     return;
   }
   if (interaction.isChatInputCommand() && WEATHER_COMMANDS.has(interaction.commandName)) {
@@ -374,11 +374,6 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!(error instanceof UserError)) console.error(`Weather command did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
       if (interaction.deferred) await interaction.editReply(notice('Weather not updated', error instanceof UserError ? error.message : 'Something went wrong. Try again in a moment.')).catch(() => {});
     }
-    return;
-  }
-  if (interaction.isChatInputCommand() && interaction.commandName === 'birthday') {
-    if (off || !rt.birthdays) return void interaction.reply({ ...notice('Birthdays are off', 'Ask an administrator to set them up.', 'neutral'), flags: MessageFlags.Ephemeral }).catch(() => {});
-    try { await rt.birthdays.command(interaction); } catch { console.error('Birthday command could not complete.'); await interaction.reply({ ...notice('Birthday not saved', 'Try again in a moment.'), flags: MessageFlags.Ephemeral }).catch(() => {}); }
     return;
   }
   if (interaction.customId?.startsWith('ticket:') || (interaction.isChatInputCommand() && interaction.commandName === 'ticket')) {
@@ -402,7 +397,6 @@ client.on(Events.InteractionCreate, async interaction => {
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (off) return await interaction.editReply(offNotice());
-    if (QUEST_COMMANDS.has(interaction.commandName) && !questsOn(guildId)) return await interaction.editReply(notice('Quests are off', 'Solo quests aren\u2019t available in this server.', 'neutral'));
     const result = await handleCommand(interaction, rt.ledger, guildId);
     await interaction.editReply(typeof result === 'string' ? notice(null, result, 'info') : result);
   } catch (error) { console.error(`Ledger command did not complete: /${interaction.commandName} ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`); if (interaction.deferred) await interaction.editReply(notice('Command not confirmed', error instanceof UserError ? error.message : 'The command couldn\u2019t be confirmed. Check your balance or audit history before trying again.')).catch(() => {}); }
@@ -463,7 +457,7 @@ client.on(Events.MessageCreate, async message => {
   if (!rt?.live.live) return;
   const guildId = message.guildId;
   void gathering(message, rt);
-  // Keyword alerts (/alerts) watch every channel the Ledger can see, including No-AP ones.
+  // Keyword alerts watch every channel the Ledger can see, including No-AP ones.
   if (alertsOn(rt.settings)) ledger.alerts.handle(message).catch(e => console.error(`A keyword alert could not be checked: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`));
   // Scenes: a Tupper post whose name matches a character in the channel's scene moves the turn
   // along (this also covers scenes in channels that don't earn AP, and NPC Tuppers).
@@ -513,12 +507,12 @@ client.on(Events.MessageCreate, async message => {
             if (!saved.ineligible && !saved.duplicate) xp = await ledger.rpxp.bank({ guildId, playerId: result.playerId, characterName: message.author.username, postId: result.proxyId, words, time: message.createdTimestamp, settings: rt.settings })
               .catch(() => { console.error('RP XP could not be banked for a post; AP was saved.'); return null; });
             if (saved.ineligible) await report(guildId, notice('🔎 No AP: no approved character', `<@${result.playerId}> • **${words}** words • ${where}\nThis player has no approved character yet, so nothing was credited.`, 'warning'));
-            // Live: log only posts that earned AP; word progress is visible in /ledger-ap.
+            // Live: log only posts that earned AP; word progress is visible in /ledger.
             else if (saved.awarded) await report(guildId, payload(card({ title: '✍️ Writing saved', description: `<@${result.playerId}> • **${words}** words • ${where}`, tone: 'success', fields: [
               { name: 'AP earned', value: `+${saved.awarded}`, inline: true }, { name: 'Today', value: `${saved.dailyAP} / 4 AP`, inline: true }, { name: 'Toward next AP', value: `${saved.remainder} / 300 words`, inline: true },
               ...(xp?.credited ? [{ name: 'RP XP banked', value: `+${xp.credited} for ${message.author.username.replace(/[\*_~<>@`|]/g, '')}${xp.capped ? ' (daily cap reached)' : ''}`, inline: true }] : [])] })));
           } else if (!['untrusted-webhook', 'duplicate'].includes(result.status)) await report(guildId, notice('🔎 Message held for review', `${words} words • Reason: **${result.status}**${result.status === 'untrusted-webhook' ? '\n' + trustDetail : ''} • [message](${link(guildId, message.channelId, message.id)})\nNo player was credited and no AP was awarded.`, 'warning'));
-        } catch { console.error('Ownership report or test-ledger write failed; no success claimed.'); await report(guildId, notice('Credit not confirmed', 'The database or report failed. Check `/ledger-ap` before trying again.')).catch(() => {}); }
+        } catch { console.error('Ownership report or test-ledger write failed; no success claimed.'); await report(guildId, notice('Credit not confirmed', 'The database or report failed. Check `/ledger` before trying again.')).catch(() => {}); }
       }, 2500);
       timers.add(timer);
       return;
