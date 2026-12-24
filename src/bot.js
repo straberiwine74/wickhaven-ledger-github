@@ -23,6 +23,7 @@ import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, rpxpAutocomplete, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
 import { WeatherStore, weatherCommand, ledgerWeatherCommand, WEATHER_COMMANDS, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
+import { EventStore, EventBoard, eventCommand, eventsOn } from './events.js';
 import { TicketStore, ticketCommand, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
 
 // Bot-wide .env values. Everything server-specific lives in each server's settings.
@@ -57,6 +58,9 @@ try {
   await ledger.scenes.init();
   ledger.tickets = new TicketStore(pool);
   await ledger.tickets.init();
+  ledger.events = new EventBoard({ store: new EventStore(pool), client: { get guilds() { return client.guilds; }, get channels() { return client.channels; }, get users() { return client.users; } },
+    settingsFor: async guildId => (await guildConfig.get(guildId)).settings, report });
+  await ledger.events.store.init();
   ledger.weather = new WeatherStore(pool);
   await ledger.weather.init();
   const alertStore = new AlertStore(pool);
@@ -114,6 +118,7 @@ function commandsFor(guild, rt) {
     if (rt.questFeedback) list.push(questFeedbackCommand);
     if (rt.birthdays) list.push(birthdayCommandFor(rt.settings.display_name || guild.name));
     if (ticketsOn(rt.settings)) list.push(ticketCommand);
+    if (eventsOn(rt.settings)) list.push(eventCommand);
     if (weatherOn(rt.settings)) list.push(weatherCommand, ledgerWeatherCommand);
   }
   return list;
@@ -134,7 +139,7 @@ async function logServer(guild, rt) {
   for (const id of s.staff_roles ?? []) await roleLine('Staff role', id);
   const channels = [['Character review channel', 'review_channel'], ['AP log', 'log_channel'],
     ...(questsOn(guild.id) ? [['Quest channel', 'quest_channel'], ['Quest test channel', 'quest_test_channel']] : []),
-    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel'], ['Weather channel', 'weather_channel'], ['Welcome channel', 'welcome_channel'], ['Goodbye channel', 'goodbye_channel']];
+    ['Quest feedback forum', 'quest_feedback_forum'], ['Quest feedback log', 'quest_feedback_log'], ['Birthday channel', 'birthday_channel'], ['Weather channel', 'weather_channel'], ['Event channel', 'event_channel'], ['Welcome channel', 'welcome_channel'], ['Goodbye channel', 'goodbye_channel']];
   for (const [label, key] of channels) {
     const id = s[key];
     if (!id) { console.log(`${label}: not set (${SETTING[key].label} setting).`); continue; }
@@ -213,6 +218,15 @@ const serverName = (guildId, settings) => settings.display_name || client.guilds
 const runWeatherPosts = () => { if (!client.isReady()) return; for (const rt of liveServers()) runWeather({ guildId: rt.guildId, settings: rt.settings, store: ledger.weather, name: serverName(rt.guildId, rt.settings),
   send: async (channelId, p) => (await client.channels.fetch(channelId)).send(p) }).catch(e => console.error(`Weather could not be posted for ${rt.guildId}; it will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); };
 const weatherTimer = setInterval(runWeatherPosts, 5 * 60000);
+// Event reminders: checked every minute, each sent once.
+let reminding = false;
+const runEvents = async () => {
+  if (reminding || !client.isReady()) return;
+  reminding = true;
+  try { for (const rt of liveServers()) if (eventsOn(rt.settings)) await ledger.events.remind(rt.guildId).catch(e => console.error(`Event reminders could not be checked for ${rt.guildId}; they will try again. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`)); }
+  finally { reminding = false; }
+};
+const eventTimer = setInterval(runEvents, 60000);
 // After forced weather changes: edit that day's post, if it went out.
 async function refreshWeatherPost(guildId, day) {
   const rt = server(guildId), post = await ledger.weather.post(guildId, day);
@@ -231,6 +245,7 @@ client.once(Events.ClientReady, async () => {
   runRpxpReminders();
   runScenes();
   runWeatherPosts();
+  void runEvents();
 });
 client.on(Events.GuildCreate, guild => { console.log(`Joined ${guild.name} (${guild.id}).`); void startServer(guild, { log: true, joined: true }); });
 client.on(Events.GuildDelete, guild => { servers.delete(guild.id); registered.delete(guild.id); console.log(`Removed from ${guild.name ?? guild.id}.`); });
@@ -292,6 +307,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (interaction.commandName === 'ledger-xp' && !off) await interaction.respond(await rpxpAutocomplete(interaction, ledger.rpxp).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
     else if (['ticket', 'ledger-tickets'].includes(interaction.commandName) && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
+    else if (interaction.commandName === 'ledger-event' && !off) await interaction.respond(await ledger.events.autocomplete(interaction).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'alerts' && !off) await interaction.respond(alertsAutocomplete(interaction, ledger.alerts.store)).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;
@@ -368,6 +384,10 @@ client.on(Events.InteractionCreate, async interaction => {
   if (interaction.customId?.startsWith('ticket:') || (interaction.isChatInputCommand() && interaction.commandName === 'ticket')) {
     if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
     return void await ticketInteraction(interaction, rt);
+  }
+  if (interaction.customId?.startsWith('event:') || (interaction.isChatInputCommand() && interaction.commandName === 'ledger-event')) {
+    if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
+    return void await ledger.events.handle(interaction);
   }
   if (interaction.isModalSubmit() && interaction.customId?.startsWith('qfb:')) {
     if (!off && rt.questFeedback) await rt.questFeedback.submit(interaction);
@@ -515,6 +535,10 @@ for (const [event, kind] of [[Events.GuildMemberAdd, 'welcome'], [Events.GuildMe
       await report(member.guild.id, notice(`${GREETINGS[kind].label} not posted`, `<@${member.id}> ${kind === 'welcome' ? 'joined' : 'left'}, but the Ledger couldn\u2019t post in <#${rt.settings[GREETINGS[kind].channel]}>. An administrator can run \`/ledger-setup check\` to see why.`, 'warning')).catch(() => {});
     });
   });
+// Someone who leaves gives up their event spots (needs Server Members Intent).
+client.on(Events.GuildMemberRemove, member => {
+  if (server(member.guild.id)?.live.live) ledger.events.memberLeft(member.guild.id, member.id).catch(e => console.error(`Event signups could not be cleared: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`));
+});
 // Opt-in posts: reacting gives the role, removing the reaction takes it back (live servers only).
 for (const [event, added] of [[Events.MessageReactionAdd, true], [Events.MessageReactionRemove, false]])
   client.on(event, (reaction, user) => {
@@ -530,11 +554,12 @@ client.on(Events.ThreadDelete, thread => {
 client.on(Events.ChannelDelete, channel => { if (channel.guildId) ledger.scenes.end({ guildId: channel.guildId, channelId: channel.id, by: 'system' }).catch(() => {}); });
 client.on(Events.MessageDelete, async message => {
   ledger.alerts.deleted(message.id);
+  ledger.events.postDeleted(message.id).catch(e => console.error(`A deleted event post could not be cleaned up: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`));
   if (!recent.has(message.id)) return;
   recent.delete(message.id);
   tracker.deleted(message.id);
 });
 const cleanup = setInterval(() => { tracker.expire(Date.now()); for (const [id, item] of recent) if (item.expires < Date.now()) recent.delete(id); }, 30000);
 client.on(Events.Error, () => console.error('Discord connection error.'));
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); clearInterval(weatherTimer); ledger.alerts.close(); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { clearInterval(cleanup); clearInterval(publicationTimer); clearInterval(settleTimer); clearInterval(birthdayTimer); clearInterval(rpxpTimer); clearInterval(sceneTimer); clearInterval(weatherTimer); clearInterval(eventTimer); ledger.alerts.close(); for (const timer of timers) clearTimeout(timer); client.destroy(); process.exit(0); });
 client.login(DISCORD_TOKEN).catch(() => { console.error('Discord login failed. Check the token and enabled intents.'); process.exit(1); });

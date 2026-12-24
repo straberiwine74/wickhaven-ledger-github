@@ -19,7 +19,7 @@ const GATHERING_CHOICES = [{ name: 'Hunting', value: 'hunting' }, { name: 'Minin
 // Built per server so quest settings only appear where quests are on.
 export function setupCommand({ quests = false } = {}) {
   const list = visible(quests);
-  const channelSettings = list.filter(s => s.type === 'channel' && !s.command), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text');
+  const channelSettings = list.filter(s => s.type === 'channel' && !s.command), roleSettings = list.filter(s => s.type === 'role'), textSettings = list.filter(s => s.type === 'text' && !s.command);
   const valueSettings = list.filter(s => s.type === 'number' || s.type === 'choice');
   const rewardSettings = valueSettings.filter(s => s.group === 'RP rewards'), optionSettings = valueSettings.filter(s => s.group !== 'RP rewards');
   const setting = (from, description = 'Which setting') => ({ type: 3, name: 'setting', description, required: true, choices: choices(from) });
@@ -32,18 +32,24 @@ export function setupCommand({ quests = false } = {}) {
       { type: 1, name: 'role', description: 'Assign a role to a Ledger setting', options: [setting(roleSettings), { type: 8, name: 'role', description: 'Role', required: true }] },
       { type: 1, name: 'staff-add', description: 'Let a role use Ledger staff commands', options: [{ type: 8, name: 'role', description: 'Staff role', required: true }] },
       { type: 1, name: 'staff-remove', description: 'Remove a role from Ledger staff', options: [{ type: 8, name: 'role', description: 'Staff role', required: true }] },
-      { type: 1, name: 'exclude-add', description: 'Stop a channel, forum or whole category from earning AP', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
-      { type: 1, name: 'exclude-remove', description: 'Let an excluded channel, forum or category earn AP again', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
+      { type: 1, name: 'exclude-add', description: 'Stop a channel or whole category from earning AP', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
+      { type: 1, name: 'exclude-remove', description: 'Let an excluded channel or category earn AP again', options: [{ type: 7, name: 'channel', description: 'Channel, forum or category', required: true, channel_types: ALL_CHANNEL_TYPES }] },
       { type: 1, name: 'gathering-add', description: 'Add a hunting or mining channel (or a whole category)', options: [{ type: 3, name: 'kind', description: 'Hunting or mining', required: true, choices: GATHERING_CHOICES }, { type: 7, name: 'channel', description: 'Channel or category', required: true, channel_types: [0, 4, 5] }] },
       { type: 1, name: 'gathering-remove', description: 'Remove a hunting or mining channel or category', options: [{ type: 3, name: 'kind', description: 'Hunting or mining', required: true, choices: GATHERING_CHOICES }, { type: 7, name: 'channel', description: 'Channel or category', required: true, channel_types: [0, 4, 5] }] },
       { type: 1, name: 'text', description: 'Set the display name or directory template link', options: [setting(textSettings), { type: 3, name: 'value', description: 'New value', required: true, max_length: 200 }] },
-      { type: 1, name: 'rewards', description: 'Set an RP XP number or option (unset settings use Alluria\u2019s defaults)', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
-      { type: 1, name: 'option', description: 'Set a scene, alert, ticket or weather option (value default resets it)', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
+      { type: 1, name: 'rewards', description: 'Set an RP XP number or option', options: [setting(rewardSettings), { type: 3, name: 'value', description: 'New value, e.g. 0.08, 1000, on, sunday, or default', required: true, max_length: 20 }] },
+      { type: 1, name: 'option', description: 'Set a scene, alert, ticket or weather option', options: [setting(optionSettings), { type: 3, name: 'value', description: 'New value, e.g. 24, lock, desert, or default', required: true, max_length: 20 }] },
       { type: 1, name: 'clear', description: 'Unset a Ledger setting', options: [setting(list.filter(s => !valueSettings.includes(s) && s.type !== 'form' && !s.command), 'Setting to clear')] },
       { type: 1, name: 'approval-dm', description: 'Write the DM players get when their character is approved', options: [{ type: 3, name: 'action', description: 'Edit opens a form with the current message', required: true, choices: [{ name: 'Edit', value: 'edit' }, { name: 'Preview', value: 'preview' }, { name: 'Reset to the standard message', value: 'reset' }] }] },
       ...Object.entries(GREETINGS).map(([kind, x]) => ({ type: 1, name: kind, description: `Message posted when someone ${x.when}`, options: [
         { type: 3, name: 'action', description: 'Edit opens a form', required: true, choices: [{ name: 'Edit', value: 'edit' }, { name: 'Preview', value: 'preview' }, { name: 'Set channel', value: 'channel' }, { name: 'Turn off', value: 'off' }, { name: 'Reset', value: 'reset' }] },
         { type: 7, name: 'channel', description: 'Where to post it', required: false, channel_types: [0, 5] }] })),
+      { type: 1, name: 'events', description: 'Set where events post and who can host', options: [
+        { type: 7, name: 'channel', description: 'Turns events on here', required: false, channel_types: [0, 5] },
+        { type: 8, name: 'add_host', description: 'Role that can host', required: false },
+        { type: 8, name: 'remove_host', description: 'Take hosting away', required: false },
+        { type: 3, name: 'timezone', description: 'e.g. America/Chicago', required: false, max_length: 60 },
+        { type: 5, name: 'turn_off', description: 'Turn events off', required: false }] },
       { type: 1, name: 'mode', description: 'Turn the Ledger on (live) or off for this server', options: [{ type: 3, name: 'value', description: 'off or live', required: true, choices: MODES.map(m => ({ name: m, value: m })) }] }
     ]
   };
@@ -52,7 +58,7 @@ export function setupCommand({ quests = false } = {}) {
 export const canSetup = interaction => Boolean(interaction.memberPermissions?.has(P.Administrator) || interaction.memberPermissions?.has(P.ManageGuild));
 
 // Settings where the Ledger posts or reads messages, so it needs to see and send there.
-const POSTS = new Set(['welcome_channel', 'goodbye_channel', 'weather_channel', 'ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
+const POSTS = new Set(['event_channel', 'welcome_channel', 'goodbye_channel', 'weather_channel', 'ticket_channel', 'ticket_archive_channel', 'rpxp_channel', 'log_channel', 'review_channel', 'birthday_channel', 'quest_feedback_forum', 'quest_feedback_log', 'quest_test_channel', 'quest_channel']);
 const READS = new Set(['hunting_channel', 'mining_channel']);
 
 // One line of status for a setting. Uses Discord's cache (no API calls).
@@ -63,6 +69,7 @@ export function settingStatus(s, value, guild, me, mode = 'off') {
   }
   if (s.type === 'form') return `✅ **${s.label}**: ${value == null ? 'standard message' : 'custom message'}`;
   const required = s.required?.includes('live');
+  if (value == null && s.default) return `✅ **${s.label}**: ${s.default} (default)`;
   if (value == null) return required ? `❌ **${s.label}**: not set (needed to go live)` : `➖ **${s.label}**: not set`;
   if (s.type === 'text') return `✅ **${s.label}**: ${clean(value)}`;
   if (s.type === 'roles' || s.type === 'role') {
@@ -101,7 +108,7 @@ export function setupView(config, guild, me, { quests = false } = {}) {
   const state = config.mode === 'live' ? '🟢 **Live.** AP, characters and staff tools are on.'
     : missing.length ? `⚪ **Off.** Set ${missing.map(k => `**${SETTING[k].label}**`).join(', ')}, then run \`/ledger-setup mode live\`.`
     : '⚪ **Off.** Everything required is set. Run `/ledger-setup check`, then `/ledger-setup mode live`.';
-  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text, rewards, option, welcome, goodbye or clear' }));
+  return message(card({ title: `⚙️ Ledger setup: ${clean(guild?.name ?? 'this server')}`, description: `${state}\n✅ set · ⚠️ needs attention · ❌ required · ➖ optional`, tone: config.mode === 'live' ? 'success' : 'info', fields, footer: 'Change a setting with /ledger-setup channel, role, text, rewards, option, welcome, goodbye, events or clear' }));
 }
 
 // Server-wide permission check, plus the review channel's thread permissions.
@@ -139,6 +146,11 @@ export function setupCheck(config, guild, me, { quests = false, memberEvents = t
     const everyone = guild?.roles?.everyone;
     if (everyone && archive.permissionsFor?.(everyone)?.has(P.ViewChannel)) problems.push(`<#${archive.id}> (ticket archive) is visible to @everyone. Make it staff-only: transcripts can hold private reports.`);
     if (me && !archive.permissionsFor?.(me)?.has(P.AttachFiles)) problems.push(`In <#${archive.id}> the Ledger needs **Attach Files** to save ticket transcripts.`);
+  }
+  if (s.event_channel) {
+    if (!has(P.ManageRoles)) problems.push('Turn on **Manage Roles** for the Ledger\u2019s role so it can make each event\u2019s party role.'); else good.push('Event party roles: the Ledger can make them');
+    const ch = guild?.channels?.cache?.get(s.event_channel);
+    if (ch && me && !ch.permissionsFor?.(me)?.has(P.AttachFiles)) problems.push(`In <#${ch.id}> the Ledger needs **Attach Files** to post events with a picture.`);
   }
   if (!memberEvents && (s.welcome_channel || s.goodbye_channel)) problems.push(`Welcome and goodbye messages: ${INTENT_HELP}`);
   for (const sv of visible(quests)) {
@@ -257,6 +269,21 @@ export async function handleSetup(interaction, { store, quests = false, onChange
         config = await store.clear(g, x.message, who);
         result = message([saved(`✅ ${x.label} reset`, `It\u2019s back to the standard message.\n${state()}`, config, quests).embeds[0], look()]);
       } else throw new UserError('Choose Edit, Preview, Set channel, Turn off or Reset.');
+    } else if (sub === 'events') {
+      const ch = interaction.options.getChannel('channel'), add = interaction.options.getRole('add_host'), remove = interaction.options.getRole('remove_host'), zone = interaction.options.getString('timezone'), off = interaction.options.getBoolean('turn_off');
+      if (off && ch) throw new UserError('Pick a channel or turn events off, not both.');
+      if (ch && !SETTING.event_channel.channelTypes.includes(ch.type)) throw new UserError('Event channel needs a text channel.');
+      if (add && (add.id === g || add.managed)) throw new UserError('Choose a normal role, not @everyone or a bot\u2019s role.');
+      const changes = {}, hosts = config.settings.event_host_roles ?? [];
+      if (ch) changes.event_channel = ch.id;
+      if (off) changes.event_channel = null;
+      if (zone) changes.event_timezone = zone;
+      if (add || remove) changes.event_host_roles = [...new Set([...hosts, ...(add ? [add.id] : [])])].filter(id => id !== remove?.id);
+      const changed = Object.keys(changes).length > 0;
+      if (changed) config = await store.update(g, changes, who);
+      const on = config.settings.event_channel;
+      result = saved(changed ? '✅ Events updated' : '📅 Events', `${on ? '🟢 Events are **on**. Hosts post them with `/ledger-event create`.' : '➖ Events are **off**. Turn them on with `/ledger-setup events channel:`.'}\n${SETTINGS.filter(x => x.group === 'Events').map(x => settingStatus(x, config.settings[x.key], guild, me, config.mode)).join('\n')}\nStaff can always host.`, config, quests);
+      if (!changed) return result;
     } else if (sub === 'mode') {
       const mode = interaction.options.getString('value', true);
       config = await store.setMode(g, mode, who, { quests });

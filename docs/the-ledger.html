@@ -13,7 +13,7 @@
 </div></header>
 <div class="wrap"><div class="layout">
 <aside class="side" id="side"><nav aria-label="Wiki pages"><details><summary>Start here</summary><a href="index.html">Welcome to Wickhaven</a><a href="new-to-thaleryn.html">New to Thaleryn</a><a href="character-creation.html">Character creation</a><a href="table-safety.html">Table safety</a></details><details><summary>The world</summary><a href="wickhaven.html">Wickhaven &amp; the Conclave</a><a href="places.html">Places of Wickhaven</a><a href="the-ancients.html">The Ancients &amp; Elaris</a><a href="faiths.html">Faiths &amp; the Hush</a><a href="people.html">People of Wickhaven</a><a href="rumors.html">Rumors &amp; mysteries</a><a href="the-map.html">The map &amp; the Outlands</a></details><details><summary>Guilds &amp; districts</summary><a href="waymeet.html">Wayfarers · Waymeet</a><a href="high-ward.html">Magisterium · High Ward</a><a href="hammerfell.html">Hand &amp; Hammer · Hammerfell</a><a href="the-drift.html">Unbound · The Drift</a><a href="lowside.html">Lowside</a></details><details><summary>Adventuring</summary><a href="hunting.html">Hunting</a><a href="blood-pit.html">The Blood Pit</a><a href="solo-expeditions.html">Solo expeditions</a><a href="rest-and-recovery.html">Rest &amp; recovery</a></details><details><summary>Reputation</summary><a href="reputation.html">Reputation guide</a><a href="rep-standing.html">Standing, tiers &amp; the cap</a><a href="rep-guilds.html">The four guilds</a><a href="rep-earning.html">Earning rep</a><a href="rep-pledging.html">Pledging to a guild</a><a href="rep-jobs-and-training.html">Guild jobs &amp; trainers</a><a href="rep-perks.html">What standing unlocks</a><a href="rep-losing.html">Losing rep &amp; the Back Alley</a></details><details><summary>Downtime</summary><a href="downtime.html">Downtime guide</a><a href="quick-reference.html">A day of downtime</a><a href="stamina-and-tools.html">Stamina, tools &amp; journal</a><a href="locations.html">Where to go</a><a href="channels.html">Each channel at a glance</a><a href="gathering-and-fishing.html">Gathering &amp; fishing</a><a href="excavation.html">Mining, digging &amp; the Hush</a><a href="food-and-drink.html">Cooking, eating &amp; drinking</a><a href="skinning-and-crafting.html">Skinning &amp; crafting</a><a href="training-and-study.html">Training &amp; study</a><a href="the-archive.html">The Archive</a><a href="trade.html">Turning in, selling &amp; coin</a><a href="weather.html">Weather</a><a href="timers-and-resets.html">Timers &amp; resets</a></details><details><summary>Reference</summary><a href="commands.html">Command index</a><a href="glossary.html">Glossary</a></details><details open><summary>The Ledger</summary><a href="the-ledger.html" aria-current="page">Player guide</a><a href="ledger-moderators.html">Moderator guide</a><a href="ledger-setup.html">Admin setup</a></details></nav><div class="discord-widget" data-guild="1544310744571711558"><div class="dw-title">Join us on Discord</div><div class="dw-count"><span class="dw-dot" aria-hidden="true"></span><span class="dw-num">…</span> online now</div><a class="dw-join" href="#" target="_blank" rel="noopener" hidden>Join the server</a></div></aside>
-<main id="content"><div class="page-head"><div class="crumbs">The Ledger</div><h1>The Ledger: player guide</h1><p class="lede">Everything the Wickhaven Ledger bot does for you: characters, AP, RP XP, scenes, keyword alerts, tickets, opt-ins, birthdays and solo quests.</p></div>
+<main id="content"><div class="page-head"><div class="crumbs">The Ledger</div><h1>The Ledger: player guide</h1><p class="lede">Everything the Wickhaven Ledger bot does for you: characters, AP, RP XP, events, scenes, keyword alerts, tickets, opt-ins, birthdays and solo quests.</p></div>
 <div class="callout"><strong>Good to know:</strong> almost every Ledger reply is <strong>private</strong> ("Only you can see this"). If you need staff help, send them a screenshot of the reply. A slash command missing? Press <strong>Ctrl+R</strong> to refresh Discord.</div>
 
 <h2>Your characters</h2>
@@ -86,6 +86,25 @@
 <tr><td><code>/scene reminders setting:</code></td><td><strong>off</strong> stops the DMs for this server; <strong>on</strong> turns them back on.</td></tr>
 </tbody></table></div>
 <p><strong>Tips:</strong> one scene per channel or thread, so threads work best for scenes. OOC chatter from your own account doesn't move the turn, only Tupper posts do.</p>
+
+<h2 id="events">Events</h2>
+<p>Expeditions and DM quests are posted as events. Click a button on the post to answer; click it again to take your answer back.</p>
+<ul>
+<li>✅ <strong>Accept:</strong> you're in, and you get that event's <strong>party role</strong>, so the host can ping just your group. If it's full you join the waitlist, and you get a DM if a spot opens before the start.</li>
+<li>❌ <strong>Decline</strong> or ❔ <strong>Tentative:</strong> lets the host know. No role, and no spot is held.</li>
+<li>Times show in <strong>your</strong> time zone. The party gets a ping before the start.</li>
+<li>Signups close when the event starts. Want in late? Ask the host. You can still click ❌ to drop out.</li>
+<li><code>/ledger-event list</code> shows open events and the ones you're in.</li>
+</ul>
+<h3>Hosting an event</h3>
+<p>You need a host role (ask staff).</p>
+<div class="card"><ol class="steps">
+<li><div><h4>Post it</h4><p><code>/ledger-event create</code>, with an <code>image:</code>, a <code>ping:</code> role, a <code>reminder:</code> time or your <code>timezone:</code> if you want them. Fill in the form. Times like <code>12/28/2026 10:00 AM</code> or <code>Friday 8pm</code> work, and dates are month first.</p></div></li>
+<li><div><h4>Check the time</h4><p>The reply shows the start in your own time. If it's wrong, click <strong>Edit</strong> on the post.</p></div></li>
+<li><div><h4>Open your quest thread</h4><p>Ping the party role there to bring in only the people who accepted. If you make the thread from the event post, the reminder goes in that thread.</p></div></li>
+<li><div><h4>End it</h4><p>When the quest is over, run <code>/ledger-event end</code>. The party role stays until you do.</p></div></li>
+</ol></div>
+<p><code>/ledger-event add</code> and <code>remove</code> change the party by hand, even after the start. To change the picture or reminder, use <code>/ledger-event edit</code>.</p>
 
 <h2>Keyword alerts</h2>
 <p>Want to know when someone mentions your character? Give the Ledger a name or word, and it DMs you a link whenever someone says it in this server.</p>

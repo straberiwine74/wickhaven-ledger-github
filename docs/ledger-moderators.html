@@ -95,6 +95,14 @@
 <h2>Scenes</h2>
 <p>Players track their RP scenes with <code>/scene</code>. The Ledger DMs them when it's their turn or a scene goes quiet. Staff can see every active scene with <code>/scene list everyone:True</code> and end any scene with <code>/scene end channel:</code> (for example a dead scene, or one in the wrong place). Deleting a scene's thread or channel ends it automatically. Players who don't want DMs can run <code>/scene reminders setting:off</code>.</p>
 
+<h2>Events</h2>
+<p>Hosts post events with <code>/ledger-event create</code>. Staff can always host, and can edit, end or delete anyone's event. See the <a href="the-ledger.html#events">player guide</a> for how they work.</p>
+<ul>
+<li>Each open event has its own <strong>📅 role</strong>. Don't delete it by hand: <code>/ledger-event end</code> removes it. A few old 📅 roles piling up means hosts forgot to end their events (<code>/ledger-event list</code>).</li>
+<li>The staff log keeps the final roster: <strong>🏁 Event ended</strong> or <strong>🚫 Event cancelled</strong>. Deleting an event's post by hand cancels it.</li>
+<li><strong>⚠️ Event role not changed</strong> means the signup is saved but the role isn't right. Tell an admin to check Manage Roles.</li>
+</ul>
+
 <h2>Keyword alerts</h2>
 <p>Players use <code>/alerts</code> to get a DM when someone says a name or word they chose. Capitals have to match, and only whole words count. Alerts only come from channels that player can already see, so staff channels, tickets and review threads stay private. Lists are private: staff can't see another player's words. An admin can turn alerts off for the whole server.</p>
 

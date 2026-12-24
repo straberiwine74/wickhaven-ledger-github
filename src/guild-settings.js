@@ -122,6 +122,13 @@ export const SETTINGS = [
     help: 'Optional. The day\u2019s weather posts here at midnight UTC. Weather is off if blank.' },
   { key: 'weather_climate', label: 'Climate', group: 'Weather', type: 'choice', choices: CLIMATE_KEYS, default: 'temperate',
     help: `What the weather is like: ${CLIMATE_KEYS.map(k => `${k} (${CLIMATES[k].basedOn})`).join(', ')}.` },
+  // Events: /ledger-event appears once the event channel is set. All three are set with /ledger-setup events.
+  { key: 'event_channel', label: 'Event channel', group: 'Events', type: 'channel', channelTypes: TEXT, command: 'events',
+    help: 'Optional. Where events post. Events are off if blank.' },
+  { key: 'event_host_roles', label: 'Event host roles', group: 'Events', type: 'roles', command: 'events',
+    help: 'Roles that can post events (your DMs, for example). Staff always can.' },
+  { key: 'event_timezone', label: 'Event time zone', group: 'Events', type: 'text', timezone: true, max: 60, default: 'America/Chicago', command: 'events',
+    help: 'Time zone hosts write event times in until they pick their own.' },
   // Quests (quest-enabled servers only)
   { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['live'], env: 'QUEST_TEST_CHANNEL_ID',
     help: 'Staff channel where test quests can be run.' },
@@ -210,6 +217,10 @@ export function normalizeSetting(key, value) {
   }
   const text = String(value).trim();
   if (/[\r\n]/.test(text) || text.length > (s.max ?? 100)) throw new SettingError(`${s.label} must be one line of at most ${s.max ?? 100} characters.`);
+  if (s.timezone) {
+    try { return new Intl.DateTimeFormat('en-US', { timeZone: text }).resolvedOptions().timeZone; }
+    catch { throw new SettingError(`${s.label} must be a time zone like America/Chicago or Europe/London.`); }
+  }
   if (s.url && !/^https:\/\/(www\.)?discord\.com\/channels\/\d{17,20}\/\d{17,20}(\/\d{17,20})?$/.test(text)) throw new SettingError(`${s.label} must be a Discord message or channel link.`);
   return text;
 }
