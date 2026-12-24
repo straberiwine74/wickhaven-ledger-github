@@ -41,6 +41,8 @@ export const SETTINGS = [
     help: 'Removed when a player’s character is approved. Leave blank to skip.' },
   { key: 'adventurer_role', label: 'Adventurer role', group: 'Characters', type: 'role', env: 'ADVENTURER_ROLE_ID',
     help: 'Added when a player’s character is approved. Leave blank to skip.' },
+  { key: 'mentor_role', label: 'Mentor role', group: 'Characters', type: 'role',
+    help: 'Members with this role can use /mentor to record proficiencies. It gives no staff powers. Leave blank to turn /mentor off.' },
   { key: 'directory_forum', label: 'Character directory forum', group: 'Characters', type: 'channel', channelTypes: FORUM, env: 'CHARACTER_DIRECTORY_ID',
     help: 'Forum where approved players post their character. Linked in the approval welcome.' },
   { key: 'directory_template_url', label: 'Directory template link', group: 'Characters', type: 'text', url: true, max: 200, env: 'DIRECTORY_TEMPLATE_URL',

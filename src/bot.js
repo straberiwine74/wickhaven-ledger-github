@@ -23,6 +23,7 @@ import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
+import { MentorStore, mentorAutocomplete } from './mentor.js';
 import { WeatherStore, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
 import { EventStore, EventBoard, eventsOn } from './events.js';
 import { TicketStore, ticketsOn, ticketAutocomplete, openModal, resolveModal, panelPayload, openTicket, resolveTicket, canResolve, handleTicket } from './tickets.js';
@@ -63,6 +64,8 @@ try {
   await ledger.events.store.init();
   ledger.weather = new WeatherStore(pool);
   await ledger.weather.init();
+  ledger.mentors = new MentorStore(pool);
+  await ledger.mentors.init();
   const alertStore = new AlertStore(pool);
   await alertStore.init();
   ledger.alerts = new AlertWatcher({ store: alertStore,
@@ -292,6 +295,7 @@ client.on(Events.InteractionCreate, async interaction => {
   if (interaction.isAutocomplete()) {
     if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'ticket' && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
+    else if (interaction.commandName === 'mentor' && !off) await interaction.respond(await mentorAutocomplete(interaction, ledger.mentors, rt.settings).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'ledger-event' && !off) await interaction.respond(await ledger.events.autocomplete(interaction).catch(() => [])).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;

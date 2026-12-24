@@ -3,6 +3,7 @@
 All AP and approvals remain test records. Existing balances, submissions and Tupper registrations are preserved.
 
 ## Latest changes
+- Mentors (December 24, 2026): `/mentor player: character: proficiency:` records a proficiency a character finished training in, posts a staff log card, and gives the mentor the text to send the player (`src/mentor.js`; the list is in `src/proficiencies.js`). Set the Mentor role in `/ledger-admin`, Characters page; blank turns the command off. Only that role can use it (not staff or admins without it), and it gives no staff powers. One record per character and proficiency (`ledger_mentor_proficiencies`); the record is the proof of approval.
 - Command cleanup (December 24, 2026): fewer, clearer commands. The old ones are removed, not aliased.
   - `/ledger` (players): one private panel for AP, characters, RP XP claims, Tupper brackets, keyword alerts, birthday and help (`src/player-panel.js`). `/quest board|journal|rate` covers quests; each part registers only where it applies (`src/quest-command.js`).
   - `/ledger-staff character|ap|xp|weather` (staff, `src/staff-command.js`). Hidden from non-admins until the role is allowed under Server Settings > Integrations; the staff role is still checked on the server.
