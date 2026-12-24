@@ -58,8 +58,8 @@ try {
   await ledger.scenes.init();
   ledger.tickets = new TicketStore(pool);
   await ledger.tickets.init();
-  ledger.events = new EventBoard({ store: new EventStore(pool), client: { get guilds() { return client.guilds; }, get channels() { return client.channels; }, get users() { return client.users; } },
-    settingsFor: async guildId => (await guildConfig.get(guildId)).settings, report });
+  ledger.events = new EventBoard({ store: new EventStore(pool), client: { get guilds() { return client.guilds; }, get channels() { return client.channels; }, get users() { return client.users; }, get user() { return client.user; } },
+    settingsFor: async guildId => (await guildConfig.get(guildId)).settings, report, sceneMoved: m => ledger.scenes.move(m) });
   await ledger.events.store.init();
   ledger.weather = new WeatherStore(pool);
   await ledger.weather.init();
@@ -409,6 +409,8 @@ client.on(Events.MessageCreate, async message => {
   // Off servers (and servers the Ledger hasn't loaded) are ignored.
   const rt = server(message.guildId);
   if (!rt?.live.live) return;
+  // Messages copied by /ledger-event move already counted the first time.
+  if (ledger.events.isCopy(message)) return;
   const guildId = message.guildId;
   void gathering(message, rt);
   // Keyword alerts watch every channel the Ledger can see, including No-AP ones.

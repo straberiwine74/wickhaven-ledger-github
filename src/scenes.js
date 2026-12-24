@@ -131,6 +131,13 @@ export class SceneStore {
     return scene ?? null;
   }
 
+  // An event's thread was copied to a new one: the scene carries on there, with the same turn.
+  async move({ guildId, from, to }) {
+    const scene = (await this.pool.query("UPDATE ledger_scenes SET channel_id=$3, last_message_id=NULL WHERE guild_id=$1 AND channel_id=$2 AND status='active' RETURNING *", [guildId, from, to])).rows[0];
+    if (scene) { this.channels.add(to); this.channels.delete(from); }
+    return scene ?? null;
+  }
+
   // A scene post by a player (from the Ledger's Tupper matching). Only players in the
   // scene count. Older posts never overwrite newer ones.
   async recordPost({ guildId, channelId, playerId, messageId, time }) {

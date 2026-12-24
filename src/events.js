@@ -8,6 +8,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits as P 
 import { UserError, staffAllowed } from './admin.js';
 import { settingValue } from './guild-settings.js';
 import { linkChannels, unlinkChannels } from './approval-welcome.js';
+import { moveProblems, copyThread, addMembers, download } from './event-move.js';
 import { card, message, notice, clean, fitLines } from './ui.js';
 
 export const eventSchema = [
@@ -127,6 +128,13 @@ export class EventStore {
     [guildId, no, e.title, e.description, e.location, e.startsAt.toISOString(), e.timezone, e.max, e.reminder, e.imageName ?? null, Boolean(e.skipReminder)])).rows[0] ?? null;
   }
   async setPost(ev, messageId) { await this.pool.query('UPDATE ledger_events SET message_id=$3 WHERE guild_id=$1 AND event_no=$2', [ev.guild_id, ev.event_no, messageId]); this.posts.add(messageId); }
+  // Points an open event at its new post, but only if it still has the old one. Everything else about
+  // the event stays as it is. `posts` changes with it, so deleting the old post can't cancel the event.
+  async movePost(ev, { channelId, messageId, imageName = ev.image_name }) {
+    const moved = (await this.pool.query("UPDATE ledger_events SET channel_id=$4, message_id=$5, image_name=$6 WHERE guild_id=$1 AND event_no=$2 AND message_id=$3 AND status='open' RETURNING *", [ev.guild_id, ev.event_no, ev.message_id, channelId, messageId, imageName])).rows[0] ?? null;
+    if (moved) { this.posts.add(messageId); this.posts.delete(ev.message_id); }
+    return moved;
+  }
   async setRole(ev, roleId) { await this.pool.query('UPDATE ledger_events SET role_id=$3 WHERE guild_id=$1 AND event_no=$2', [ev.guild_id, ev.event_no, roleId]); }
   async discard(ev) { await this.pool.query('DELETE FROM ledger_events WHERE guild_id=$1 AND event_no=$2 AND message_id IS NULL', [ev.guild_id, ev.event_no]); }
   async get(guildId, no) { return (await this.pool.query('SELECT * FROM ledger_events WHERE guild_id=$1 AND event_no=$2', [guildId, no])).rows[0] ?? null; }
@@ -234,6 +242,8 @@ export const eventCommand = {
     { type: 1, name: 'list', description: 'See upcoming and running events, and the ones you\u2019re in' },
     { type: 1, name: 'add', description: 'Hosts: add a player, even if it\u2019s full or has started', options: [eventOpt, playerOpt('Player to add')] },
     { type: 1, name: 'remove', description: 'Hosts: take a player off the event', options: [eventOpt, playerOpt('Player to remove')] },
+    { type: 1, name: 'move', description: 'Hosts: move an event and its whole thread to another channel', options: [eventOpt,
+      { type: 7, name: 'channel', description: 'Where to move it', required: true, channel_types: [0, 5] }] },
     { type: 1, name: 'end', description: 'Hosts: the event is over; saves the roster and removes its role', options: [eventOpt] },
     { type: 1, name: 'delete', description: 'Hosts: cancel an event and delete its post and role', options: [eventOpt] }
   ]
@@ -270,11 +280,13 @@ export function checkImage(a) {
 }
 
 // Everything that touches Discord. settingsFor(guildId) gives that server's settings;
-// report(guildId, payload) posts to its staff log.
+// report(guildId, payload) posts to its staff log. sceneMoved({ guildId, from, to }) is told when an
+// event's thread is replaced. get(url, limit) downloads a file; clock() is the time.
 export class EventBoard {
-  constructor({ store, client, settingsFor, report }) {
-    Object.assign(this, { store, client, settingsFor, report });
+  constructor({ store, client, settingsFor, report, sceneMoved = async () => {}, get = download, clock = Date.now }) {
+    Object.assign(this, { store, client, settingsFor, report, sceneMoved, get, clock });
     this.drafts = new Map(); this.queues = new Map();
+    this.moving = new Set(); this.copyHooks = new Set();
   }
   // One change at a time per event, so roles and the post always match the latest roster.
   #inOrder(guildId, no, work) {
@@ -394,8 +406,10 @@ export class EventBoard {
       return message(card({ title: '✅ Event updated', description: `**[${clean(saved.title)}](${jump(saved)})**`, tone: 'success', fields: [{ name: 'Starts', value: `<t:${unix(saved.starts_at)}:F>` }, { name: 'Reminder', value: same && saved.reminded_at ? 'Already sent.' : this.#reminderNote(saved, passed) }] }));
     });
   }
-  async close(guildId, no, status, by, { removePost = false } = {}) {
+  // onlyPost: close it only if this is still its post (it may have just moved).
+  async close(guildId, no, status, by, { removePost = false, onlyPost = null } = {}) {
     return this.#inOrder(guildId, no, async () => {
+      if (onlyPost && (await this.store.get(guildId, no))?.message_id !== onlyPost) return null;
       const ev = await this.store.close(guildId, no, status, by);
       if (!ev) throw new UserError('That event is already closed.');
       await this.#deleteRole(ev);
@@ -406,6 +420,117 @@ export class EventBoard {
         fields: [{ name: `Accepted (${going.length})`, value: going.length ? fitLines(going.map(s => `<@${s.player_id}>`)) : 'Nobody' }] }))).catch(() => {});
       return ev;
     });
+  }
+
+  // ---- Moving to another channel ----
+  // A message the Ledger copied while moving an event. bot.js skips these completely, so copies never
+  // earn AP or RP XP, move a scene's turn along or set off keyword alerts. The second check covers
+  // copies that arrive after a restart: only the Ledger's own webhooks carry its application ID.
+  isCopy(msg) { return Boolean(msg.webhookId && (this.copyHooks.has(msg.webhookId) || (msg.applicationId && msg.applicationId === this.client.user?.id))); }
+  async #threadOn(messageId) {
+    try { return await this.client.channels.fetch(messageId); }
+    catch (e) { if (e?.code === 10003) return null; throw new UserError('The Ledger couldn\u2019t open the event\u2019s thread. Check that it can see the old channel. Nothing was changed.'); }
+  }
+  async #move(interaction, settings, answer) {
+    const key = `${interaction.guildId}:${interaction.options.getInteger('event', true)}`;
+    if (this.moving.has(key)) throw new UserError('That event is already being moved. Wait for it to finish.');
+    this.moving.add(key);
+    try { await this.#moveNow(interaction, settings, answer); } finally { this.moving.delete(key); }
+  }
+  async #moveNow(interaction, settings, answer) {
+    const guild = interaction.guild, guildId = interaction.guildId, by = interaction.user.id, started = interaction.createdTimestamp ?? this.clock();
+    let ev = await this.#managed(interaction, interaction.options.getInteger('event', true), settings);
+    const old = { channelId: ev.channel_id, messageId: ev.message_id, url: jump(ev) };
+
+    // 1. Check everything before changing anything.
+    const to = guild.channels.cache.get(interaction.options.getChannel('channel', true).id), from = await this.client.channels.fetch(ev.channel_id).catch(() => null);
+    if (!to || ![0, 5].includes(to.type)) throw new UserError('Pick a text channel the Ledger can see.');
+    if (to.id === ev.channel_id) throw new UserError('The event is already in that channel.');
+    if (to.id !== settings.event_channel && !to.permissionsFor(interaction.member)?.has([P.ViewChannel, P.SendMessages])) throw new UserError(`You can\u2019t post in <#${to.id}>, so the Ledger won\u2019t move the event there for you.`);
+    const oldPost = await from?.messages.fetch({ message: ev.message_id, force: true }).catch(() => null);
+    if (!oldPost) throw new UserError('The Ledger can\u2019t see the event\u2019s current post. Check its permissions in the old channel. Nothing was changed.');
+    const oldThread = await this.#threadOn(ev.message_id), me = guild.members.me ?? await guild.members.fetchMe();
+    const problems = moveProblems({ from, to, me, thread: oldThread, picture: ev.image_name });
+    if (problems.length) throw new UserError(`Nothing was changed. The Ledger needs:\n${problems.map(p => `• ${p}`).join('\n')}`);
+
+    // 2. Post it in the new channel, start the thread, then point the event at the new post.
+    let hook = null, post = null, thread = null;
+    const notes = [];
+    try {
+      ev = await this.#inOrder(guildId, ev.event_no, async () => {
+        const fresh = await this.store.get(guildId, ev.event_no);
+        if (fresh?.status !== 'open' || fresh.message_id !== old.messageId) throw new UserError('That event changed while the move was starting. Try again.');
+        let picture = null;
+        if (fresh.image_name) {
+          const url = [...(oldPost.attachments?.values?.() ?? [])][0]?.url ?? oldPost.embeds?.[0]?.image?.url;
+          try { picture = { attachment: await this.get(url, 25 * 1024 * 1024), name: fresh.image_name }; }
+          catch { throw new UserError('The event\u2019s picture couldn\u2019t be downloaded. Nothing was changed. Try again in a moment.'); }
+        }
+        if (oldThread) { hook = await to.createWebhook({ name: 'Event move', reason: `Moving Ledger event ${fresh.event_no}` }); this.copyHooks.add(hook.id); }
+        post = await to.send({ ...eventPayload(fresh, await this.store.signups(fresh)), ...(picture ? { files: [picture] } : {}) });
+        if (oldThread) thread = await post.startThread({ name: oldThread.name, ...(oldThread.autoArchiveDuration ? { autoArchiveDuration: oldThread.autoArchiveDuration } : {}), ...(oldThread.rateLimitPerUser ? { rateLimitPerUser: oldThread.rateLimitPerUser } : {}), reason: `Moving Ledger event ${fresh.event_no}` });
+        const moved = await this.store.movePost(fresh, { channelId: to.id, messageId: post.id });
+        if (!moved) throw new UserError('That event changed while the move was starting. Try again.');
+        return moved;
+      });
+    } catch (e) {
+      await thread?.delete('The event move didn\u2019t go through').catch(() => {});
+      await post?.delete().catch(() => {});
+      await hook?.delete('The event move didn\u2019t go through').catch(() => {});
+      if (e instanceof UserError) throw e;
+      console.error(`Event could not be moved: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`);
+      throw new UserError(e?.code === 30007 ? `<#${to.id}> already has the most webhooks Discord allows. Delete one there, then try again. The event wasn\u2019t moved.` : 'The Ledger couldn\u2019t set up the event in the new channel, so it wasn\u2019t moved. Its old post and thread are unchanged.');
+    }
+
+    // 3. The event now lives in the new channel. Nothing below can undo or cancel it.
+    await oldPost.edit({ content: `📦 This event moved: ${jump(ev)}`, components: [], allowedMentions: { parse: [] } }).catch(() => notes.push('The old post couldn\u2019t be edited, so its buttons are still there.'));
+    let copy = { copied: 0, missing: [], complete: true, lastId: '0', authors: new Set() };
+    if (thread) {
+      await this.sceneMoved({ guildId, from: oldThread.id, to: thread.id }).catch(() => notes.push('A scene tracked in the old thread couldn\u2019t be moved. Start it again with `/scene join`.'));
+      await oldThread.edit({ locked: true, archived: Boolean(oldThread.archived), reason: `Ledger event ${ev.event_no} moved` }).catch(() => notes.push('The old thread couldn\u2019t be locked (the Ledger needs **Manage Threads** there).'));
+      await answer(notice('📦 Moved. Copying the thread now…', `**[${clean(ev.title)}](${jump(ev)})** is in <#${to.id}>. Long threads can take a while; you\u2019ll be told in the new thread if this message has expired by then.`, 'info')).catch(() => {});
+      const status = await thread.send(notice('📦 Copying the old thread…', `Its messages are being added below. If this still says "copying" hours from now, the copy was interrupted: everything is still in [the old thread](https://discord.com/channels/${guildId}/${oldThread.id}).`, 'info')).catch(() => null);
+      try { copy = await copyThread({ from: oldThread, to: thread, hook, guild, get: this.get }); }
+      finally { await hook.delete('Event move finished').catch(() => notes.push(`The temporary "Event move" webhook in <#${to.id}> couldn\u2019t be deleted. Remove it by hand.`)); }
+      const people = (await this.store.signups(ev)).filter(s => ['going', 'waitlist'].includes(s.response)).map(s => s.player_id);
+      const left = await addMembers({ from: oldThread, to: thread, guild, known: [...copy.authors, ...people, ev.host_id] });
+      if (left) notes.push(`${left} ${left === 1 ? 'person' : 'people'} couldn\u2019t be added to the new thread. They may not be able to see the new channel.`);
+      await status?.edit(notice('📦 Moved from another channel', `${copy.copied} message${copy.copied === 1 ? '' : 's'} copied. The times shown are when they were copied.`, 'neutral')).catch(() => {});
+    }
+
+    // 4. Say how it went, and ask about the originals only if everything was copied.
+    const fields = [...(thread ? [{ name: 'Copied', value: `${copy.copied} message${copy.copied === 1 ? '' : 's'}` }] : []), ...(copy.missing.length ? [{ name: '⚠️ Not copied', value: fitLines(copy.missing.map(m => `• ${m}`)) }] : []), ...(notes.length ? [{ name: 'Worth a look', value: notes.map(n => `• ${n}`).join('\n') }] : [])];
+    const where = `**[${clean(ev.title)}](${jump(ev)})** is now in <#${to.id}>. Signups, the party role and the reminder are unchanged.`, id = verb => `event:${verb}:${ev.event_no}:${old.channelId}:${old.messageId}:${copy.lastId}`;
+    await this.report(guildId, message(card({ title: `📦 Event moved: ${ev.title}`, description: `<#${old.channelId}> → [<#${to.id}>](${jump(ev)}) • by <@${by}>`, tone: copy.complete ? 'neutral' : 'warning', fields }))).catch(() => {});
+    const result = copy.complete ? { ...message(card({ title: '📦 Event moved', description: `${where}\n\n**Delete the originals?** They stay unless you choose Delete.`, tone: 'success', fields })),
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(id('mvdel')).setLabel('Delete originals').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId(id('mvkeep')).setLabel('Keep originals').setStyle(ButtonStyle.Secondary))] }
+      : { ...message(card({ title: '📦 Event moved, but some things weren\u2019t copied', description: `${where}\n\n[The originals](${old.url}) were kept.`, tone: 'warning', fields })), components: [] };
+    // Discord lets a command's reply be edited for 15 minutes. After that, tell the host in the new thread.
+    if (this.clock() - started < 14 * 60000) try { return void await answer(result); } catch { /* try the thread */ }
+    const said = await thread?.send({ ...result, content: `<@${by}>`, allowedMentions: { parse: [], users: [by] } }).catch(() => null);
+    if (!said) await this.report(guildId, { ...result, content: `<@${by}>`, allowedMentions: { parse: [], users: [by] } }).catch(() => console.error('An event move result could not be posted.'));
+  }
+  // Delete originals / Keep originals. The buttons carry what they need, so they work after a restart.
+  async #finishMove(interaction, settings, no, remove, { channelId, messageId, lastId }) {
+    const guildId = interaction.guildId, ev = await this.store.get(guildId, no);
+    if (!ev || (ev.host_id !== interaction.user.id && !this.isStaff(interaction, settings))) throw new UserError('Only this event\u2019s host or staff can do that.');
+    if (this.moving.has(`${guildId}:${no}`)) throw new UserError('That event is being moved right now. Try again when it\u2019s done.');
+    if (ev.message_id === messageId) throw new UserError('That\u2019s the event\u2019s current post, so nothing was deleted.');
+    await interaction.deferUpdate();
+    if (!remove) return interaction.editReply({ ...notice('📦 Originals kept', `The old post links to **[${clean(ev.title)}](${jump(ev)})**.`, 'neutral'), content: null, components: [] });
+    const channel = await this.client.channels.fetch(channelId).catch(() => null), post = await channel?.messages.fetch({ message: messageId, force: true }).catch(e => { if (e?.code === 10008) return null; throw e; });
+    if (!channel || channel.guildId !== guildId) throw new UserError('The Ledger can\u2019t see the old channel. Nothing was deleted.');
+    if (post && (post.author?.id !== this.client.user?.id || !post.embeds?.[0]?.footer?.text?.endsWith(`Event ${no}`))) throw new UserError('That doesn\u2019t look like this event\u2019s old post, so nothing was deleted.');
+    const thread = await this.#threadOn(messageId), me = interaction.guild.members.me;
+    if (thread) {
+      if (!thread.permissionsFor(me)?.has(P.ManageThreads)) throw new UserError(`The Ledger needs **Manage Threads** in <#${channelId}> to delete the old thread. Nothing was deleted.`);
+      const late = [...(await thread.messages.fetch({ limit: 100, after: lastId, cache: false })).values()].filter(m => !m.system);
+      if (late.length) throw new UserError(`Someone posted in the old thread after it was copied, so nothing was deleted. Check [the old thread](https://discord.com/channels/${guildId}/${thread.id}) first.`);
+      await thread.delete(`Ledger event ${no} moved; originals deleted by ${interaction.user.id}`);
+    }
+    if (post) await channel.messages.delete(messageId);
+    await this.report(guildId, message(card({ title: `🗑️ Originals deleted: ${ev.title}`, description: `The old post${thread ? ' and thread' : ''} in <#${channelId}> ${thread ? 'are' : 'is'} gone • by <@${interaction.user.id}>`, tone: 'neutral' }))).catch(() => {});
+    await interaction.editReply({ ...notice('🗑️ Originals deleted', `**[${clean(ev.title)}](${jump(ev)})** carries on in its new channel. AP and XP already earned are unchanged.`, 'success'), content: null, components: [] });
   }
 
   // ---- Interactions: /ledger-event, the post's buttons and the form ----
@@ -457,7 +582,7 @@ export class EventBoard {
       const settings = await this.settingsFor(guildId);
       if (!eventsOn(settings)) return void await answer(notice('Events are off', 'Ask an administrator to set the event channel in `/ledger-admin` → **Events**.', 'neutral'));
       if (interaction.isChatInputCommand()) return void await this.#command(interaction, settings, answer);
-      const [, action, a, b] = interaction.customId.split(':');
+      const [, action, a, b, c, d] = interaction.customId.split(':');
       if (interaction.isModalSubmit()) return void await this.#submitted(interaction, settings, action, a, b);
       const no = Number(a);
       if (action === 'edit') {
@@ -465,6 +590,7 @@ export class EventBoard {
         const zone = await this.zoneFor(interaction.user.id, settings);
         return void await interaction.showModal(eventForm(`event:save:${no}:${this.#keepDraft({ zone, image: null })}`, { ev, zone, guild: interaction.guild }));
       }
+      if (action === 'mvdel' || action === 'mvkeep') return void await this.#finishMove(interaction, settings, no, action === 'mvdel', { channelId: b, messageId: c, lastId: d });
       if (action === 'delete') return void await answer(this.#confirmDelete(await this.#managed(interaction, no, settings)));
       if (action === 'confirm') {
         await this.#managed(interaction, no, settings);
@@ -518,6 +644,7 @@ export class EventBoard {
       }
       return answer(message(card({ title: '📅 Events', description: lines.length ? fitLines(lines, 4000) : 'No open events right now.', tone: 'info' })));
     }
+    if (sub === 'move') return this.#move(interaction, settings, answer);
     const ev = await this.#managed(interaction, interaction.options.getInteger('event', true), settings);
     if (sub === 'delete') return answer(this.#confirmDelete(ev));
     if (sub === 'end') {
@@ -578,7 +705,7 @@ export class EventBoard {
   async postDeleted(messageId) {
     if (!this.store.posts.has(messageId)) return;
     const ev = await this.store.byPost(messageId);
-    if (ev) await this.close(ev.guild_id, ev.event_no, 'cancelled', 'system').catch(e => { if (!(e instanceof UserError)) throw e; });
+    if (ev) await this.close(ev.guild_id, ev.event_no, 'cancelled', 'system', { onlyPost: messageId }).catch(e => { if (!(e instanceof UserError)) throw e; });
   }
   // A player left the server: free their spots.
   async memberLeft(guildId, playerId) {
