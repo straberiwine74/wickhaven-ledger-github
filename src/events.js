@@ -455,7 +455,7 @@ export class EventBoard {
     const answer = p => interaction.deferred || interaction.replied ? interaction.editReply(p) : interaction.reply({ ...p, flags: ephemeral });
     try {
       const settings = await this.settingsFor(guildId);
-      if (!eventsOn(settings)) return void await answer(notice('Events are off', 'Ask an administrator to set the event channel with `/ledger-setup events`.', 'neutral'));
+      if (!eventsOn(settings)) return void await answer(notice('Events are off', 'Ask an administrator to set the event channel in `/ledger-admin` → **Events**.', 'neutral'));
       if (interaction.isChatInputCommand()) return void await this.#command(interaction, settings, answer);
       const [, action, a, b] = interaction.customId.split(':');
       if (interaction.isModalSubmit()) return void await this.#submitted(interaction, settings, action, a, b);

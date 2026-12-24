@@ -4,7 +4,7 @@
 // closed, the same steps are posted in their private review thread instead.
 // Every channel, role and name comes from the server's settings, so each server
 // gets its own text. Steps for settings that aren't set are left out or kept generic.
-// Admins can replace the whole message with their own (/ledger-setup approval-dm), which
+// Admins can replace the whole message with their own (/ledger-admin, Characters page), which
 // opens a form filled in with the current text and is saved as the approval_dm setting.
 import { UserError } from './admin.js';
 import { card, message, clean } from './ui.js';
@@ -16,7 +16,7 @@ export function approvalSteps(name, { directoryId, templateUrl, botSpamId, lfgId
   const steps = [];
   if (ok(directoryId)) steps.push({ title: 'Add them to the directory', value: `Open <#${directoryId}>, click **New Post**, and share ${clean(name)}${template}: sheet link, portrait, appearance, personality and backstory. Tag the post **Active**.` });
   steps.push({ title: 'Bring them into Avrae', value: `${ok(botSpamId) ? `In <#${botSpamId}>: ` : ''}\`!import <sheet link>\`, then \`!classinfo\`, then \`!welcome\` for your starting goodies.` });
-  steps.push({ title: 'Register your Tupper', value: 'Run `/ledger-tupper register` with the same brackets you use in Tupperbox, so your in-character writing earns AP.' });
+  steps.push({ title: 'Register your Tupper', value: 'Open `/ledger` → **Tuppers** and register the same brackets you use in Tupperbox, so your in-character writing earns AP.' });
   steps.push({ title: 'Go adventure', value: ok(lfgId) ? `Jump into a scene or find a group in <#${lfgId}>.` : 'Jump into a scene or find a group.' });
   const numbers = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'];
   return steps.map((s, i) => ({ name: `${numbers[i]} ${s.title}`, value: s.value }));
@@ -69,7 +69,7 @@ export async function sendApprovalWelcome({ client, pool, guildId, playerId, nam
   }
 }
 
-// ---- Editing the message (/ledger-setup approval-dm) ----
+// ---- Editing the message (/ledger-admin) ----
 export const PLACEHOLDERS = ['character', 'player', 'server'];
 const fillPlaceholders = (text, values) => text.replace(/\{(character|player|server)\}/gi, (_, k) => values[k.toLowerCase()]);
 
@@ -111,12 +111,11 @@ export function defaultTemplate(opts = {}) {
   const role = opts.adventurerName ? ` You now have the **${clean(opts.adventurerName)}** role and the rest of {server} is open to you.` : '';
   return { title: '🎉 {character} is approved!', body: [`Welcome to {server}.${role} Here’s what to do next:`, ...approvalSteps('{character}', opts).map(f => `**${f.name}**\n${f.value}`)].join('\n\n') };
 }
-export const APPROVAL_FORM = 'setup:approval-dm';
 export async function approvalForm(client, guild, settings = {}) {
   const current = settings.approval_dm ?? defaultTemplate(await welcomeOptions(client, guild.id, settings));
   const body = unlinkChannels(current.body, guild).slice(0, 4000);
   const input = o => ({ type: 1, components: [{ type: 4, required: true, ...o }] });
-  return { custom_id: APPROVAL_FORM, title: 'Approval DM', components: [
+  return { custom_id: 'adm:dmsaved', title: 'Approval DM', components: [
     input({ custom_id: 'title', label: 'Title', style: 1, max_length: 200, value: current.title }),
     input({ custom_id: 'body', label: 'Message', style: 2, max_length: Math.max(3500, body.length), value: body, placeholder: '{character}, {player} and {server} fill in. #channel-name becomes a link.' })
   ] };

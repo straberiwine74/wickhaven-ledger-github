@@ -1,6 +1,6 @@
 // Welcome and goodbye messages: posted when someone joins or leaves a server.
 // Each server picks a channel for each one (no channel = off) and can write its own
-// wording in a form (/ledger-setup welcome, /ledger-setup goodbye).
+// wording in a form (/ledger-admin, Welcome & goodbye page).
 // The welcome is a card with a picture; the goodbye is a short plain message.
 //
 // Discord only tells a bot about joins and leaves when Server Members Intent is on in
@@ -37,7 +37,7 @@ export function defaultGreeting(kind, { guild, settings = {} } = {}) {
   if (kind === 'goodbye') return { body: '**{username}** has left the server.\n\nSafe travels, and may the road ahead lead somewhere good.' };
   const steps = [
     guild?.rulesChannelId ? `Read the rules in <#${guild.rulesChannelId}>` : 'Read the server rules',
-    'Make your character, then send it in with `/ledger-character submit`',
+    'Make your character, then send it in with `/ledger` → **Characters**',
     ...(settings.directory_forum ? [`Meet everyone\u2019s characters in <#${settings.directory_forum}>`] : []),
     ...(settings.lfg_channel ? [`Find people to play with in <#${settings.lfg_channel}>`] : [])
   ];
@@ -81,20 +81,13 @@ export function greetingPreview(kind, { member, guild, settings }) {
 }
 
 // ---- The form ----
-// The form's id carries the message and, if one was picked with Edit, the channel to post in.
-const FORM = 'setup:greeting:';
-export const greetingFormId = (kind, channelId) => `${FORM}${kind}${channelId ? `:${channelId}` : ''}`;
-export function parseGreetingForm(customId) {
-  const [, , kind, channelId = null] = customId?.startsWith(FORM) ? customId.split(':') : [];
-  return Object.hasOwn(GREETINGS, kind ?? '') ? { kind, channelId } : null;
-}
-export function greetingForm(kind, guild, settings = {}, channelId = null) {
+export function greetingForm(kind, guild, settings = {}) {
   const current = settings[GREETINGS[kind].message] ?? defaultGreeting(kind, { guild, settings });
   const limit = kind === 'welcome' ? 4000 : 1800;
   const body = unlinkChannels(current.body, guild).slice(0, limit);
   const input = o => ({ type: 1, components: [{ type: 4, required: true, ...o }] });
   const text = input({ custom_id: 'body', label: 'Message', style: 2, max_length: Math.max(kind === 'welcome' ? 3500 : 1500, body.length), value: body, placeholder: '{name}, {username}, {player} and {server} fill in. #channel-name becomes a link.' });
-  return { custom_id: greetingFormId(kind, channelId), title: GREETINGS[kind].label, components: kind === 'goodbye' ? [text] : [
+  return { custom_id: `adm:gsaved:${kind}`, title: GREETINGS[kind].label, components: kind === 'goodbye' ? [text] : [
     input({ custom_id: 'title', label: 'Title', style: 1, max_length: 200, value: current.title }),
     text,
     input({ custom_id: 'image', label: 'Picture: member, server, none or a link', style: 1, required: false, max_length: 500, value: current.image, placeholder: 'member = their profile picture, server = your server icon' })

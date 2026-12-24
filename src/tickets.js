@@ -3,7 +3,7 @@
 // role). The Ledger opens a private thread in the ticket channel, adds the player and
 // pings staff. When the ticket is resolved, a transcript is saved to the staff-only
 // archive channel and the thread is locked (or deleted, per the server's setting).
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, ChannelType, PermissionFlagsBits as P } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, ChannelType } from 'discord.js';
 import { UserError, staffAllowed } from './admin.js';
 import { staffRoles, settingValue } from './guild-settings.js';
 import { missingReviewPermissions } from './review-posts.js';
@@ -54,7 +54,7 @@ export class TicketStore {
     return { key, updated: Boolean(exists) };
   }
   async removeType(guildId, key) {
-    return ((await this.pool.query('DELETE FROM ledger_ticket_types WHERE guild_id=$1 AND type_key=$2', [guildId, key])).rowCount ?? 0) > 0;
+    return ((await this.pool.query('DELETE FROM ledger_ticket_types WHERE guild_id=$1 AND type_key=$2 RETURNING type_key', [guildId, key])).rows.length) > 0;
   }
 
   async openCount(guildId, playerId) {
@@ -156,62 +156,40 @@ export const ticketCommand = {
     { type: 1, name: 'list', description: 'Your tickets (staff: every open ticket)' }
   ]
 };
-export const ticketAdminCommand = {
-  name: 'ledger-tickets', description: 'Admins: ticket types and the ticket panel', default_member_permissions: String(P.ManageGuild), dm_permission: false,
-  options: [
-    { type: 1, name: 'type-add', description: 'Add or update a ticket type', options: [
-      { type: 3, name: 'name', description: 'e.g. Suggestion, Harassment report', required: true, max_length: 40 },
-      { type: 8, name: 'ping_role', description: 'Role pinged for this type (default: the Review ping role)', required: false },
-      { type: 3, name: 'emoji', description: 'One emoji for the panel button', required: false, max_length: 60 },
-      { type: 3, name: 'description', description: 'Short description shown on the panel', required: false, max_length: 100 }] },
-    { type: 1, name: 'type-remove', description: 'Remove a ticket type', options: [{ type: 3, name: 'name', description: 'Ticket type', required: true, autocomplete: true, max_length: 40 }] },
-    { type: 1, name: 'types', description: 'List this server\u2019s ticket types' },
-    { type: 1, name: 'panel', description: 'Post a ticket panel with a button for each type', options: [
-      { type: 7, name: 'channel', description: 'Channel to post in', required: true, channel_types: [0, 5] },
-      { type: 3, name: 'text', description: 'Panel text. Use \\n for a new line.', required: false, max_length: 1000 }] }
-  ]
-};
-
 export async function ticketAutocomplete(interaction, store) {
   const typed = typeKey(interaction.options.getFocused() ?? '');
   return (await store.types(interaction.guildId)).filter(t => !typed || t.type_key.includes(typed)).slice(0, 25).map(t => ({ name: `${t.emoji ? `${t.emoji} ` : ''}${t.name}`.slice(0, 100), value: t.type_key }));
 }
-const canSetup = i => Boolean(i.memberPermissions?.has(P.Administrator) || i.memberPermissions?.has(P.ManageGuild));
 async function isStaff(interaction, ledger, guildId) {
   const member = interaction.member?.roles?.cache ? interaction.member : await interaction.guild.members.fetch(interaction.user.id);
   return staffAllowed(member, await staffRoles(ledger, guildId));
 }
 
-// /ledger-tickets (admins). Returns a reply payload.
-export async function handleTicketAdmin(interaction, store, guildId) {
-  if (!canSetup(interaction)) throw new UserError('Only administrators or members with Manage Server can set up tickets.');
-  const sub = interaction.options.getSubcommand();
-  if (sub === 'types') {
-    const custom = (await store.pool.query('SELECT 1 FROM ledger_ticket_types WHERE guild_id=$1 LIMIT 1', [guildId])).rows.length;
-    const types = await store.types(guildId);
-    return message(card({ title: '🎫 Ticket types', description: custom ? `${types.length} type${types.length === 1 ? '' : 's'}.` : 'No custom types yet, so players get **General help**. Add types with `/ledger-tickets type-add`.', tone: 'info',
-      fields: [{ name: 'Types', value: fitLines(types.map(t => `${t.emoji ? `${t.emoji} ` : ''}**${clean(t.name)}** • pings ${t.ping_role ? `<@&${t.ping_role}>` : 'the Review ping role'}${t.description ? `\n${clean(t.description)}` : ''}`)) }] }));
-  }
-  if (sub === 'type-add') {
-    const role = interaction.options.getRole('ping_role');
-    if (role && (role.id === guildId || role.managed)) throw new UserError('Choose a normal role, not @everyone or a bot\u2019s role.');
-    const emoji = interaction.options.getString('emoji');
-    if (emoji && (one(emoji).length > 60 || !/\p{Extended_Pictographic}|<a?:\w{2,32}:\d{17,20}>/u.test(emoji))) throw new UserError('Use one emoji from Discord\u2019s emoji picker.');
-    const r = await store.addType({ guildId, name: interaction.options.getString('name', true), emoji, description: interaction.options.getString('description'), pingRole: role?.id ?? null, by: interaction.user.id });
-    return message(card({ title: r.updated ? '✅ Ticket type updated' : '✅ Ticket type added', description: `**${clean(interaction.options.getString('name', true))}** pings ${role ? `<@&${role.id}>` : 'the Review ping role'}.`, tone: 'success',
-      fields: [{ name: 'Next', value: 'Players see it in `/ticket open`. If you have a ticket panel, post it again with `/ledger-tickets panel` so the new button shows.' }] }));
-  }
-  if (sub === 'type-remove') {
-    const ok = await store.removeType(guildId, interaction.options.getString('name', true));
-    return message(card({ title: ok ? '✅ Ticket type removed' : 'Type not found', description: ok ? 'Open tickets of that type stay open. Post your ticket panel again so the button goes away.' : 'Pick a type from the list.', tone: ok ? 'success' : 'neutral' }));
-  }
-  if (sub === 'panel') {
-    const ch = await interaction.client.channels.fetch(interaction.options.getChannel('channel', true).id);
-    const text = interaction.options.getString('text')?.replace(/\\n/g, '\n');
-    const msg = await ch.send(panelPayload(await store.types(guildId), text)).catch(() => { throw new UserError(`The Ledger couldn\u2019t post in <#${ch.id}>. It needs View Channel, Send Messages and Embed Links there.`); });
-    return message(card({ title: '✅ Ticket panel posted', description: `[Jump to the panel](https://discord.com/channels/${guildId}/${ch.id}/${msg.id}). Players click a button to open a ticket.`, tone: 'success' }));
-  }
-  throw new UserError('Unknown ticket setup command.');
+// ---- Ticket types and the panel (/ledger-admin, Scenes & tickets page) ----
+export function ticketTypesCard(types) {
+  return card({ title: '🎫 Ticket types', description: types[0] === DEFAULT_TYPE ? 'No custom types yet, so players get **General help**.' : `${types.length} type${types.length === 1 ? '' : 's'}.`, tone: 'info',
+    fields: [{ name: 'Types', value: fitLines(types.map(t => `${t.emoji ? `${t.emoji} ` : ''}**${clean(t.name)}** • pings ${t.ping_role ? `<@&${t.ping_role}>` : 'the Review ping role'}${t.description ? `\n${clean(t.description)}` : ''}`)) }] });
+}
+export function checkPingRole(role, guildId) {
+  if (!role) throw new UserError('That role no longer exists. Pick another.');
+  if (role.id === guildId || role.managed) throw new UserError('Choose a normal role, not @everyone or a bot\u2019s role.');
+}
+export async function saveTicketType(store, { guildId, name, emoji, description, pingRole = null, by }) {
+  emoji = one(emoji);
+  if (emoji && (emoji.length > 60 || !/\p{Extended_Pictographic}|<a?:\w{2,32}:\d{17,20}>/u.test(emoji))) throw new UserError('Use one emoji from Discord\u2019s emoji picker.');
+  const r = await store.addType({ guildId, name, emoji, description, pingRole, by });
+  return card({ title: r.updated ? '✅ Ticket type updated' : '✅ Ticket type added', description: `**${clean(name)}** pings ${pingRole ? `<@&${pingRole}>` : 'the Review ping role'}.`, tone: 'success',
+    fields: [{ name: 'Next', value: 'Players see it in `/ticket open`. If you have a ticket panel, post it again so the new button shows.' }] });
+}
+export async function removeTicketType(store, guildId, key) {
+  if (!await store.removeType(guildId, key)) throw new UserError('That ticket type was already removed.');
+  return card({ title: '✅ Ticket type removed', description: 'Open tickets of that type stay open. Post your ticket panel again so the button goes away.', tone: 'success' });
+}
+export async function postTicketPanel(client, store, { guildId, channelId, text }) {
+  const ch = await client.channels.fetch(channelId).catch(() => null);
+  if (!ch || ch.guildId !== guildId) throw new UserError('The Ledger can\u2019t see that channel.');
+  const msg = await ch.send(panelPayload(await store.types(guildId), text?.trim())).catch(() => { throw new UserError(`The Ledger couldn\u2019t post in <#${ch.id}>. It needs View Channel, Send Messages and Embed Links there.`); });
+  return card({ title: '✅ Ticket panel posted', description: `[Jump to the panel](https://discord.com/channels/${guildId}/${ch.id}/${msg.id}). Players click a button to open a ticket.`, tone: 'success' });
 }
 
 // Opens the ticket after the player fills in the form. ctx: { store, settings, report }.
@@ -224,9 +202,9 @@ export async function openTicket(interaction, typeKeyValue, { store, settings, r
   if (max && await store.openCount(guildId, playerId) >= max) throw new UserError(`You already have ${max} open ticket${max === 1 ? '' : 's'}. Check \`/ticket list\`, or resolve one first.`);
   let channel;
   try { channel = await interaction.client.channels.fetch(settings.ticket_channel); } catch { channel = null; }
-  if (channel?.type !== ChannelType.GuildText) throw new UserError('The ticket channel isn\u2019t set up correctly. Ask an administrator to run `/ledger-setup check`.');
+  if (channel?.type !== ChannelType.GuildText) throw new UserError('The ticket channel isn\u2019t set up correctly. Ask an administrator to check `/ledger-admin`.');
   const missing = missingReviewPermissions(channel, interaction.client.user);
-  if (missing.length) throw new UserError(`The Ledger is missing ${missing.join(', ')} in the ticket channel. Ask an administrator to run \`/ledger-setup check\`.`);
+  if (missing.length) throw new UserError(`The Ledger is missing ${missing.join(', ')} in the ticket channel. Ask an administrator to check \`/ledger-admin\`.`);
   const ticket = await store.create({ guildId, type, playerId, subject: interaction.fields.getTextInputValue('subject'), details: interaction.fields.getTextInputValue('details') });
   let thread;
   try {
@@ -263,7 +241,7 @@ export async function resolveTicket(interaction, ticket, note, { store, settings
       { name: 'People', value: people.map(id => `<@${id}>`).join(', ') || '—', inline: true }], footer: `Ticket ${ticket.ticket_no}` });
     const files = [{ attachment: Buffer.from(text, 'utf8'), name: `ticket-${ticket.ticket_no}.txt` }];
     const archive = await interaction.client.channels.fetch(settings.ticket_archive_channel).catch(() => null);
-    if (!archive) throw new UserError('The ticket archive channel isn\u2019t set up correctly, so nothing was archived. Ask an administrator to run `/ledger-setup check`.');
+    if (!archive) throw new UserError('The ticket archive channel isn\u2019t set up correctly, so nothing was archived. Ask an administrator to check `/ledger-admin`.');
     if (archive.type === ChannelType.GuildForum) {
       const post = await archive.threads.create({ name: `#${ticket.ticket_no} · ${one(ticket.type_name)} · ${one(ticket.subject)}`.slice(0, 100), message: { embeds: [embed], files, allowedMentions: { parse: [] } } });
       archiveUrl = `https://discord.com/channels/${guildId}/${post.id}`;
@@ -272,7 +250,7 @@ export async function resolveTicket(interaction, ticket, note, { store, settings
       archiveUrl = `https://discord.com/channels/${guildId}/${archive.id}/${m.id}`;
     }
     await store.finish({ guildId, no: ticket.ticket_no, by, resolution: note, archiveUrl });
-  } catch (e) { await store.release(guildId, ticket.ticket_no).catch(() => {}); if (e instanceof UserError) throw e; throw new UserError('The transcript couldn\u2019t be saved to the archive channel, so the ticket is still open. Ask an administrator to run `/ledger-setup check`.'); }
+  } catch (e) { await store.release(guildId, ticket.ticket_no).catch(() => {}); if (e instanceof UserError) throw e; throw new UserError('The transcript couldn\u2019t be saved to the archive channel, so the ticket is still open. Ask an administrator to check `/ledger-admin`.'); }
   const closing = message(card({ title: `✅ Ticket ${ticketLabel(ticket)} resolved`, description: `Resolved by <@${by}>.${note ? `\n**Note:** ${clean(note)}` : ''}\nThis thread is now closed. Staff keep a copy.`, tone: 'success' }));
   if (thread) {
     if (settingValue(settings, 'ticket_cleanup') === 'delete') await thread.delete(`Ticket #${ticket.ticket_no} resolved and archived`).catch(() => console.error('A resolved ticket thread could not be deleted.'));

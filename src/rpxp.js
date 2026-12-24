@@ -1,7 +1,7 @@
 // RP XP: in-character posts bank base XP per character; players claim it with
 // /ledger (Claim XP) and apply it in Avrae with the !ledgerxp alias, which adds the
 // level multiplier and gold. The Ledger then reads Avrae's signed reply to close
-// the claim. Rates are per server (/ledger-setup rewards); unset = Alluria's defaults.
+// the claim. Rates are per server (/ledger-admin, AP & RP XP page); unset = Alluria's defaults.
 import { randomInt } from 'node:crypto';
 import { serverDay } from './activity.js';
 import { UserError } from './admin.js';

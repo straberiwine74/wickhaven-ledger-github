@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalWelcome, sendApprovalWelcome, approvalForm, linkChannels, unlinkChannels, readApprovalForm, APPROVAL_FORM } from '../src/approval-welcome.js';
+import { approvalWelcome, sendApprovalWelcome, approvalForm, linkChannels, unlinkChannels, readApprovalForm } from '../src/approval-welcome.js';
 
 const pool={query:async()=>({rows:[{thread_id:'th'}]})};
 const DIR='1568995973173219528',SPAM='1553519169595646104',LFG='1553529661135528046',QUEST='1568747614164222003';
 test('approval welcome lists directory, Avrae, Tupper and adventuring steps from the server settings',()=>{
   const text=JSON.stringify(approvalWelcome('Leaf','g','th',{directoryId:DIR,botSpamId:SPAM,lfgId:LFG,templateUrl:'https://discord.com/channels/1/2/3',serverName:'Wickhaven',adventurerName:'⚔️ Adventurer'}));
-  for(const s of ['Leaf is approved','Welcome to Wickhaven. You now have the **⚔️ Adventurer** role and the rest of Wickhaven is open to you.',`<#${DIR}>`,'the template](https://discord.com/channels/1/2/3)','!import',`In <#${SPAM}>:`,'/ledger-tupper register',`Jump into a scene or find a group in <#${LFG}>.`,'https://discord.com/channels/g/th'])assert.ok(text.includes(s),s);
+  for(const s of ['Leaf is approved','Welcome to Wickhaven. You now have the **⚔️ Adventurer** role and the rest of Wickhaven is open to you.',`<#${DIR}>`,'the template](https://discord.com/channels/1/2/3)','!import',`In <#${SPAM}>:`,'Open `/ledger` → **Tuppers**',`Jump into a scene or find a group in <#${LFG}>.`,'https://discord.com/channels/g/th'])assert.ok(text.includes(s),s);
   assert.ok(JSON.stringify(approvalWelcome('Leaf','g',null,{directoryId:DIR,templateUrl:'not a link'})).includes('post guidelines'));
 });
 test('a server with nothing optional set still gets a clean, numbered welcome with no Thaleryn text',()=>{
@@ -58,7 +58,7 @@ test('#names become channel links and back, except categories, duplicates and un
 test('the form opens with the current wording and stays within Discord\u2019s limits',async()=>{
   let f=await approvalForm(kclient,kemsira,{bot_commands_channel:SPAM,adventurer_role:'1553524532873134210'});
   const [title,body]=f.components.map(r=>r.components[0]);
-  assert.equal(f.custom_id,APPROVAL_FORM);assert.ok(f.title.length<=45);
+  assert.equal(f.custom_id,'adm:dmsaved');assert.ok(f.title.length<=45);
   assert.equal(title.value,'\u{1F389} {character} is approved!');
   for(const s of ['**Citizen**','In #bot-spam:','!import'])assert.ok(body.value.includes(s),s);
   assert.ok(body.placeholder.length<=100&&body.label.length<=45&&body.value.length<=body.max_length&&body.max_length<=4000);

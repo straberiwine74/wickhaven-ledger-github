@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { RpxpStore, rpxpRules, postXP, claimOpen, parseAliasReply, handleAliasReply, runReminder, characterKey, CODE } from '../src/rpxp.js';
 import { normalizeSetting, settingValue, SettingError } from '../src/guild-settings.js';
-import { settingStatus } from '../src/setup-command.js';
+import { settingStatus } from '../src/setup.js';
 import { SETTING } from '../src/guild-settings.js';
 
 const SUNDAY = Date.parse('2026-12-20T12:00:00Z'), MONDAY = Date.parse('2026-12-21T12:00:00Z');

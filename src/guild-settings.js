@@ -1,6 +1,6 @@
 // Per-server settings (multi-server Step 1).
 // Every channel, role and text value a server can configure is defined once in
-// SETTINGS below. That one list drives validation, /ledger-setup (Step 5), the
+// SETTINGS below. That one list drives validation, the /ledger-admin panel, the
 // health check, and the one-time import of Thaleryn's old .env values.
 // Nothing in the bot reads these settings yet; Step 2 swaps the .env reads over.
 //
@@ -18,10 +18,8 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
 const TEXT = [0, 5], FORUM = [15], TEXT_OR_FORUM = [0, 5, 15], ANY_FOR_EXCLUDE = [0, 4, 5, 15], TEXT_OR_CATEGORY = [0, 4, 5];
 
 // type: channel | channels | role | roles | text | number | choice | form
-// form: text edited in a pop-up form (/ledger-setup approval-dm, welcome, goodbye). Always has a
+// form: text edited in a pop-up form in /ledger-admin (approval DM, welcome, goodbye). Always has a
 //   body; also a title if titleMax is set and a picture if image is set
-// command: the setting has its own /ledger-setup subcommand, so it's left out of channel and clear
-//   (Discord allows 25 choices per list, and clear is full)
 // default: number/choice settings only; used while the setting is unset
 // required: modes in which the setting must be set before the server can switch to that mode
 // quests: true = only shown and checked in quest-enabled servers
@@ -63,21 +61,21 @@ export const SETTINGS = [
   { key: 'mining_channel', label: 'Mining channels', group: 'AP', type: 'channels', channelTypes: TEXT_OR_CATEGORY, env: 'MINING_CHANNEL_ID',
     help: 'Optional. Channels or whole categories where !mine earns daily gathering AP.' },
   // Welcome and goodbye: posted when someone joins or leaves. Each is off until its channel is set.
-  { key: 'welcome_channel', label: 'Welcome channel', group: 'Welcome and goodbye', type: 'channel', channelTypes: TEXT, command: 'welcome',
+  { key: 'welcome_channel', label: 'Welcome channel', group: 'Welcome and goodbye', type: 'channel', channelTypes: TEXT,
     help: 'Optional. The welcome message posts here when someone joins. Off if blank.' },
-  { key: 'welcome_message', label: 'Welcome message', group: 'Welcome and goodbye', type: 'form', titleMax: 200, bodyMax: 4000, image: true, command: 'welcome',
+  { key: 'welcome_message', label: 'Welcome message', group: 'Welcome and goodbye', type: 'form', titleMax: 200, bodyMax: 4000, image: true,
     help: 'Optional. This server\u2019s own title, wording and picture for the welcome message.' },
-  { key: 'goodbye_channel', label: 'Goodbye channel', group: 'Welcome and goodbye', type: 'channel', channelTypes: TEXT, command: 'goodbye',
+  { key: 'goodbye_channel', label: 'Goodbye channel', group: 'Welcome and goodbye', type: 'channel', channelTypes: TEXT,
     help: 'Optional. The goodbye message posts here when someone leaves. Off if blank.' },
-  { key: 'goodbye_message', label: 'Goodbye message', group: 'Welcome and goodbye', type: 'form', bodyMax: 1800, command: 'goodbye',
+  { key: 'goodbye_message', label: 'Goodbye message', group: 'Welcome and goodbye', type: 'form', bodyMax: 1800,
     help: 'Optional. This server\u2019s own wording for the goodbye message.' },
   // Community
   { key: 'birthday_channel', label: 'Birthday channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'BIRTHDAY_CHANNEL_ID',
-    help: 'Optional. Birthday shout-outs post here. /birthday is off if blank.' },
+    help: 'Optional. Birthday shout-outs post here. Birthdays are off if blank.' },
   { key: 'birthday_role', label: 'Birthday role', group: 'Community', type: 'role', env: 'BIRTHDAY_ROLE_ID',
     help: 'Optional. Given for the day on a player’s birthday.' },
   { key: 'quest_feedback_forum', label: 'Quest feedback forum', group: 'Community', type: 'channel', channelTypes: FORUM, env: 'QUEST_FEEDBACK_FORUM_ID',
-    help: 'Optional. Forum where /quest posts anonymous reviews. /quest is off if blank.' },
+    help: 'Optional. Forum where /quest rate posts anonymous reviews. Ratings are off if blank.' },
   { key: 'quest_feedback_log', label: 'Quest feedback audit channel', group: 'Community', type: 'channel', channelTypes: TEXT, env: 'QUEST_FEEDBACK_LOG_CHANNEL_ID',
     help: 'Optional. Private staff channel that records who wrote each review.' },
   // RP rewards: XP banked from in-character posts. Defaults match Alluria (Arcane Clockwork).
@@ -105,9 +103,9 @@ export const SETTINGS = [
     help: 'Hours after someone else posts before the Ledger DMs a player that it’s their turn. 0 = no turn reminders.' },
   { key: 'scene_stale_days', label: 'Scene quiet reminder (days)', group: 'Scenes', type: 'number', integer: true, min: 0, max: 60, default: 3,
     help: 'Days without a post before everyone in the scene gets a reminder (repeats every this many days). 0 = off.' },
-  // Keyword alerts: players choose words with /alerts and get a DM when someone says one.
+  // Keyword alerts: players choose words in /ledger and get a DM when someone says one.
   { key: 'keyword_alerts', label: 'Keyword alerts', group: 'Alerts', type: 'choice', choices: ['on', 'off'], default: 'on',
-    help: 'on: players can use /alerts to be DMed when a word or name is said in a channel they can see. off: no alerts.' },
+    help: 'on: players can add words in /ledger and get a DM when a word or name is said in a channel they can see. off: no alerts.' },
   // Tickets: /ticket opens a private thread with staff; resolved tickets are archived.
   { key: 'ticket_channel', label: 'Ticket channel', group: 'Tickets', type: 'channel', channelTypes: [0],
     help: 'Text channel where the Ledger opens private ticket threads. Tickets are off until this and the archive are set.' },
@@ -117,17 +115,17 @@ export const SETTINGS = [
     help: 'Most open tickets one player can have at once. 0 = no limit.' },
   { key: 'ticket_cleanup', label: 'Resolved ticket threads', group: 'Tickets', type: 'choice', choices: ['lock', 'delete'], default: 'lock',
     help: 'lock: lock and archive the thread after saving the transcript. delete: delete it once the transcript is saved.' },
-  // Weather: the day's weather posts at midnight UTC; /weather and /ledger-weather appear once the channel is set.
+  // Weather: the day's weather posts at midnight UTC; /weather and /ledger-staff weather appear once the channel is set.
   { key: 'weather_channel', label: 'Weather channel', group: 'Weather', type: 'channel', channelTypes: TEXT,
     help: 'Optional. The day\u2019s weather posts here at midnight UTC. Weather is off if blank.' },
   { key: 'weather_climate', label: 'Climate', group: 'Weather', type: 'choice', choices: CLIMATE_KEYS, default: 'temperate',
     help: `What the weather is like: ${CLIMATE_KEYS.map(k => `${k} (${CLIMATES[k].basedOn})`).join(', ')}.` },
-  // Events: /ledger-event appears once the event channel is set. All three are set with /ledger-setup events.
-  { key: 'event_channel', label: 'Event channel', group: 'Events', type: 'channel', channelTypes: TEXT, command: 'events',
+  // Events: /ledger-event appears once the event channel is set.
+  { key: 'event_channel', label: 'Event channel', group: 'Events', type: 'channel', channelTypes: TEXT,
     help: 'Optional. Where events post. Events are off if blank.' },
-  { key: 'event_host_roles', label: 'Event host roles', group: 'Events', type: 'roles', command: 'events',
+  { key: 'event_host_roles', label: 'Event host roles', group: 'Events', type: 'roles',
     help: 'Roles that can post events (your DMs, for example). Staff always can.' },
-  { key: 'event_timezone', label: 'Event time zone', group: 'Events', type: 'text', timezone: true, max: 60, default: 'America/Chicago', command: 'events',
+  { key: 'event_timezone', label: 'Event time zone', group: 'Events', type: 'text', timezone: true, max: 60, default: 'America/Chicago',
     help: 'Time zone hosts write event times in until they pick their own.' },
   // Quests (quest-enabled servers only)
   { key: 'quest_test_channel', label: 'Quest test channel', group: 'Quests', type: 'channel', channelTypes: TEXT, quests: true, required: ['live'], env: 'QUEST_TEST_CHANNEL_ID',
@@ -327,7 +325,7 @@ export function settingsFromEnv(env = process.env, legacy = THALERYN_LEGACY) {
 }
 
 // One-time import for the server in DISCORD_GUILD_ID. Does nothing if that server
-// already has a config row, so later /ledger-setup changes are never overwritten.
+// already has a config row, so later /ledger-admin changes are never overwritten.
 export async function importFromEnv(pool, guildId, env = process.env) {
   if (!snowflake(guildId)) return { imported: false, reason: 'no-guild' };
   const { settings, mode, skipped } = settingsFromEnv(env);

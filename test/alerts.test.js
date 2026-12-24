@@ -6,9 +6,12 @@ import { AlertStore, AlertWatcher, keywordPattern, checkKeyword, excerpt, alertC
 
 const G = '1566203164464513104', G2 = '1566203164464513999', CH = '1570000000000000100';
 const SHERI = '1111111111111111111', SAM = '2222222222222222222', PAT = '3333333333333333333';
+// One database for the whole file, emptied before each test's own store reads it.
+const db = new PGlite();
+test.after(() => db.close());
 async function setup({ sees = () => true, gapMs = 0, fail = null, waits = null } = {}) {
-  const db = new PGlite(), store = new AlertStore({ query: db.query.bind(db) });
-  await store.init();
+  const store = new AlertStore({ query: db.query.bind(db) });
+  await store.init(); await db.query('DELETE FROM ledger_keyword_alerts'); await store.init();
   const sent = [];
   const w = new AlertWatcher({ store, send: async (id, p) => { if (fail) throw Object.assign(new Error('no'), { code: fail }); sent.push([id, p]); }, serverName: () => 'Kemsira', batchMs: 5, gapMs, wait: waits ?? (async () => {}) });
   const guild = { id: G, members: { fetch: async ({ user, force }) => { assert.ok(force); if (user === 'gone') throw new Error('left'); return { id: user }; } } };

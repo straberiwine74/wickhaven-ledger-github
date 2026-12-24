@@ -9,7 +9,7 @@ import { handleStaff } from '../src/staff-command.js';
 import { TYPES, CLIMATES, CLIMATE_KEYS, TEMP_SHIFT } from '../src/weather-climates.js';
 import { moduleText } from '../avrae/build-weather-module.mjs';
 import { normalizeSetting, settingValue, SettingError, SETTING } from '../src/guild-settings.js';
-import { settingStatus } from '../src/setup-command.js';
+import { settingStatus } from '../src/setup.js';
 
 const THALERYN = '1544310744571711558', STAFF = '3333333333333333333', P1 = '1111111111111111111';
 const DAY = t => Math.floor(Date.parse(t) / 86400000);

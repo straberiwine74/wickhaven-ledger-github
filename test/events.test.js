@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { PermissionFlagsBits as P } from 'discord.js';
 import { EventStore, EventBoard, eventCommand, eventPayload, parseWhen, formatWhen, checkImage, eventsOn, validZone } from '../src/events.js';
-import { GuildConfigStore } from '../src/guild-settings.js';
-import { setupCommand, handleSetup, setupCheck } from '../src/setup-command.js';
+import { setupCheck } from '../src/setup.js';
 
 const G = '1566203164464513104', CH = '1570000000000000600', OTHER = '1570000000000000601', HOSTS = '1570000000000000700';
 const HOST = '1111111111111111111', A = '2222222222222222222', B = '3333333333333333333', C = '4444444444444444444', STAFF = '5555555555555555555';
@@ -13,10 +12,14 @@ const can = (...bits) => ({ has: b => [b].flat().every(x => bits.includes(x)) })
 const ME = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ManageRoles];
 
 // A small Discord: one server, its roles, members, channels, posts and DMs.
+// One database for the whole file, emptied before each test's own store reads it.
+const db = new PGlite();
+test.after(() => db.close());
 async function world({ canMakeRoles = true } = {}) {
-  const db = new PGlite();
   const pool = { query: db.query.bind(db), connect: async () => ({ query: db.query.bind(db), release() {} }) };
   const store = new EventStore(pool); await store.init();
+  for (const t of ['ledger_event_signups', 'ledger_events', 'ledger_event_hosts']) await db.query(`DELETE FROM ${t}`);
+  await store.init();
   const w = { store, roles: new Map(), held: new Map(), posts: new Map(), sent: [], dms: [], logs: [], threads: new Map(), ids: 1580000000000000000n, settings: { event_channel: CH, event_host_roles: [HOSTS] } };
   const id = () => String(++w.ids), err = code => Object.assign(new Error('Discord'), { code });
   const member = u => ({ id: u, permissions: can(...(u === STAFF ? [8n] : [])), roles: { cache: new Map(u === HOST ? [[HOSTS, {}]] : []),
@@ -202,15 +205,7 @@ test('the list shows your events, and the host’s time zone is remembered', asy
   assert.ok(big.embeds[0].fields.every(f => f.value.length <= 1024));
 });
 
-test('/ledger-setup events turns events on, manages hosts and checks permissions', async () => {
-  const w = await world(), store = new GuildConfigStore(w.pool); await store.init();
-  const run = o => handleSetup({ guildId: G, guild: w.guild, user: { id: STAFF }, memberPermissions: can(P.ManageGuild), options: { getSubcommand: () => 'events', getString: k => o[k] ?? null, getChannel: k => o[k] ?? null, getRole: k => o[k] ?? null, getBoolean: k => o[k] ?? null } }, { store });
-  assert.match(JSON.stringify(await run({})), /Events are \*\*off/);
-  await run({ channel: { id: CH, type: 0 }, add_host: { id: HOSTS }, timezone: 'america/new_york' });
-  assert.deepEqual((await store.get(G)).settings, { event_channel: CH, event_host_roles: [HOSTS], event_timezone: 'America/New_York' });
-  await assert.rejects(run({ timezone: 'Mars' }), /must be a time zone/); await assert.rejects(run({ add_host: { id: G } }), /not @everyone/);
-  await run({ remove_host: { id: HOSTS } }); assert.equal((await store.get(G)).settings.event_host_roles, undefined);
-  assert.match(JSON.stringify(setupCheck(await store.get(G), { ...w.guild, roles: { cache: new Map() } }, { permissions: can() })), /party role/);
-  await run({ turn_off: true }); assert.equal(eventsOn((await store.get(G)).settings), false);
-  for (const quests of [true, false]) for (const sub of setupCommand({ quests }).options) for (const o of sub.options ?? []) { assert.ok((o.choices?.length ?? 0) <= 25); assert.ok(o.description.length <= 100); assert.ok(!o.choices?.some(c => c.value?.startsWith?.('event_'))); }
+test('the permission check covers party roles once events are on', async () => {
+  const w = await world();
+  assert.match(JSON.stringify(setupCheck({ mode: 'live', settings: { event_channel: CH } }, { ...w.guild, roles: { cache: new Map() } }, { permissions: can() })), /party role/);
 });

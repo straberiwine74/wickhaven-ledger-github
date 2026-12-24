@@ -1,9 +1,9 @@
 // Opt-in posts (reaction roles). Admins attach a role to a message;
 // reacting gives the role and removing the reaction takes it back. A rule is either for
-// one emoji or for any reaction ('*'). Each server sets its own with /ledger-optin.
+// one emoji or for any reaction ('*'). Each server sets its own in /ledger-admin (Community).
 import { PermissionFlagsBits as P } from 'discord.js';
 import { UserError } from './admin.js';
-import { card, message, clean } from './ui.js';
+import { card, message, fitLines } from './ui.js';
 
 export const ANY = '*';
 export const optinSchema = [
@@ -77,7 +77,7 @@ export class OptinStore {
     return r.rowCount ?? r.affectedRows ?? 0;
   }
   async list(guildId) {
-    return (await this.pool.query('SELECT message_id,channel_id,emoji_label,role_id FROM ledger_reaction_roles WHERE guild_id=$1 ORDER BY channel_id,message_id,emoji', [guildId])).rows;
+    return (await this.pool.query('SELECT message_id,channel_id,emoji,emoji_label,role_id FROM ledger_reaction_roles WHERE guild_id=$1 ORDER BY channel_id,message_id,emoji', [guildId])).rows;
   }
   async event(guildId, userId, roleId, messageId, action) {
     await this.pool.query('INSERT INTO ledger_reaction_role_events (guild_id,user_id,role_id,message_id,action) VALUES ($1,$2,$3,$4,$5)', [guildId, userId, roleId, messageId, action]);
@@ -86,60 +86,43 @@ export class OptinStore {
 // Roles a reaction with `key` earns on a message.
 export const rolesFor = (rules, key) => [...new Set(rules.filter(r => r.emoji === ANY || r.emoji === key).map(r => r.role_id))];
 
-// ---- Slash command ----
-const roleOpt = { type: 8, name: 'role', description: 'Role to give', required: true };
-const emojiOpt = { type: 3, name: 'emoji', description: 'One emoji, e.g. 🔞. Leave blank to accept any reaction.', required: false, max_length: 80 };
-const linkOpt = { type: 3, name: 'message', description: 'Message link (right-click → Copy Message Link)', required: true, max_length: 200 };
-export const optinCommand = {
-  name: 'ledger-optin', description: 'Admins: opt-in posts that give a role when players react', default_member_permissions: String(P.ManageGuild), dm_permission: false,
-  options: [
-    { type: 1, name: 'post', description: 'Post a new opt-in message and give a role for reacting to it', options: [
-      { type: 7, name: 'channel', description: 'Channel to post in', required: true, channel_types: [0, 5] }, roleOpt,
-      { type: 3, name: 'text', description: 'Message text. Use \\n for a new line.', required: true, max_length: 2000 }, emojiOpt] },
-    { type: 1, name: 'add', description: 'Give a role for reacting to an existing message (or add another emoji)', options: [linkOpt, roleOpt, emojiOpt] },
-    { type: 1, name: 'remove', description: 'Stop a message (or one of its emoji) from giving a role', options: [linkOpt, { ...emojiOpt, description: 'Emoji to stop; blank = every rule on the message' }] },
-    { type: 1, name: 'list', description: 'Show every opt-in post in this server' }
-  ]
-};
-const canSetup = i => Boolean(i.memberPermissions?.has(P.Administrator) || i.memberPermissions?.has(P.ManageGuild));
+// ---- Setting them up (/ledger-admin, Community page) ----
 const jump = (g, c, m) => `https://discord.com/channels/${g}/${c}/${m}`;
-
-export async function handleOptin(interaction, store, guildId) {
-  if (!canSetup(interaction)) throw new UserError('Only administrators or members with Manage Server can set up opt-in posts.');
-  const sub = interaction.options.getSubcommand(), guild = interaction.guild, who = interaction.user.id;
-  if (sub === 'list') {
-    const rows = await store.list(guildId);
-    const byMsg = new Map();
-    for (const r of rows) { const k = jump(guildId, r.channel_id, r.message_id); byMsg.set(k, [...(byMsg.get(k) ?? []), `${r.emoji_label === 'any reaction' ? 'Any reaction' : r.emoji_label} → <@&${r.role_id}>`]); }
-    return message(card({ title: '📌 Opt-in posts', description: rows.length ? `${byMsg.size} post${byMsg.size === 1 ? '' : 's'}. Removing a reaction takes the role back.` : 'None yet. Create one with `/ledger-optin post`, or attach a role to an existing message with `/ledger-optin add`.', tone: 'info',
-      fields: [...byMsg].slice(0, 25).map(([k, lines], i) => ({ name: `Post ${i + 1}`, value: `[Jump to message](${k})\n${lines.join('\n')}` })) }));
-  }
-  const emoji = parseEmoji(interaction.options.getString('emoji'));
-  if (sub === 'remove') {
-    const { messageId } = messageLinkParts(interaction.options.getString('message', true), guildId);
-    const n = await store.remove({ guildId, messageId, emoji: interaction.options.getString('emoji') ? emoji : null });
-    return message(card({ title: n ? '✅ Opt-in removed' : 'Nothing to remove', description: n ? `${n} rule${n === 1 ? '' : 's'} removed. Players keep roles they already have; remove those by hand if needed.` : 'That message has no opt-in rule for that emoji.', tone: n ? 'success' : 'neutral' }));
-  }
-  const role = interaction.options.getRole('role', true);
-  const problem = roleProblem(guild.roles?.cache?.get(role.id) ?? role, guild);
+export const ruleLabel = r => r.emoji === ANY ? 'Any reaction' : r.emoji_label;
+// rows: from OptinStore.list.
+export function optinList(guildId, rows, total = rows.length) {
+  const byMsg = new Map();
+  for (const r of rows) { const k = jump(guildId, r.channel_id, r.message_id); byMsg.set(k, [...(byMsg.get(k) ?? []), `${ruleLabel(r)} → <@&${r.role_id}>`]); }
+  return card({ title: '📌 Opt-in posts', description: total ? `${total} rule${total === 1 ? '' : 's'}. Reacting gives the role, and removing the reaction takes it back.` : 'None yet. Post a new opt-in message, or add a role to a message that\u2019s already there.', tone: 'info',
+    fields: [...byMsg].map(([k, lines]) => ({ name: 'Post', value: fitLines([`[Jump to message](${k})`, ...lines]) })) });
+}
+// Give channelId and text to post a new message, or link to use one that exists.
+export async function saveOptin({ client, guild, guildId, userId }, store, { channelId, text, link, roleId, emoji: typed }) {
+  const emoji = parseEmoji(typed), problem = roleProblem(guild.roles?.cache?.get(roleId), guild);
   if (problem) throw new UserError(problem);
   let channel, msg;
-  if (sub === 'post') {
-    channel = interaction.options.getChannel('channel', true);
-    channel = await interaction.client.channels.fetch(channel.id);
-    const text = interaction.options.getString('text', true).replace(/\\n/g, '\n');
-    msg = await channel.send({ content: text, allowedMentions: { parse: [] } }).catch(() => { throw new UserError(`The Ledger couldn\u2019t post in <#${channel.id}>. It needs View Channel, Send Messages and Add Reactions there.`); });
+  if (channelId) {
+    if (!String(text ?? '').trim()) throw new UserError('Write the message to post.');
+    channel = await client.channels.fetch(channelId).catch(() => null);
+    if (!channel || channel.guildId !== guildId) throw new UserError('The Ledger can\u2019t see that channel.');
+    msg = await channel.send({ content: text.trim(), allowedMentions: { parse: [] } }).catch(() => { throw new UserError(`The Ledger couldn\u2019t post in <#${channel.id}>. It needs View Channel, Send Messages and Add Reactions there.`); });
   } else {
-    const { channelId, messageId } = messageLinkParts(interaction.options.getString('message', true), guildId);
-    channel = await interaction.client.channels.fetch(channelId).catch(() => null);
-    msg = channel ? await channel.messages.fetch(messageId).catch(() => null) : null;
+    const at = messageLinkParts(link, guildId);
+    channel = await client.channels.fetch(at.channelId).catch(() => null);
+    msg = channel?.guildId === guildId ? await channel.messages.fetch(at.messageId).catch(() => null) : null;
     if (!msg) throw new UserError('The Ledger can\u2019t see that message. Check the link and that the Ledger can view that channel.');
   }
-  await store.add({ guildId, channelId: channel.id, messageId: msg.id, emoji, roleId: role.id, by: who });
+  await store.add({ guildId, channelId: channel.id, messageId: msg.id, emoji, roleId, by: userId });
   let reactNote = '';
   if (emoji.react) await msg.react(emoji.react).catch(() => { reactNote = '\n⚠️ The Ledger couldn\u2019t add the emoji itself (it needs Add Reactions, and custom emoji must be from this server). Players can still react with it.'; });
-  return message(card({ title: '✅ Opt-in ready', description: `Reacting to [this message](${jump(guildId, channel.id, msg.id)}) with **${emoji.key === ANY ? 'any emoji' : emoji.label}** gives <@&${role.id}>. Removing the reaction takes it back.${reactNote}`, tone: 'success',
-    fields: [{ name: 'Good to know', value: 'Every opt-in and opt-out is recorded and posted to the staff log. Run `/ledger-optin add` again on the same message to give a different role for another emoji.' }] }));
+  return card({ title: '✅ Opt-in ready', description: `Reacting to [this message](${jump(guildId, channel.id, msg.id)}) with **${emoji.key === ANY ? 'any emoji' : emoji.label}** gives <@&${roleId}>. Removing the reaction takes it back.${reactNote}`, tone: 'success',
+    fields: [{ name: 'Good to know', value: 'Every opt-in and opt-out is recorded and posted to the staff log. Add the same message again to give a different role for another emoji.' }] });
+}
+// picks: "messageId|emoji" values from the remove menu.
+export async function removeOptins(store, guildId, picks) {
+  let n = 0;
+  for (const pick of picks) { const at = pick.indexOf('|'); if (at > 0) n += await store.remove({ guildId, messageId: pick.slice(0, at), emoji: { key: pick.slice(at + 1) } }); }
+  return card({ title: n ? '✅ Opt-in removed' : 'Nothing to remove', description: n ? `${n} rule${n === 1 ? '' : 's'} removed. Players keep roles they already have; remove those by hand if needed.` : 'That rule was already removed.', tone: n ? 'success' : 'neutral' });
 }
 
 // ---- Reaction events ----

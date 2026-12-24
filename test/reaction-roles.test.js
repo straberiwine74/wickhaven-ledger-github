@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { PermissionFlagsBits as P } from 'discord.js';
-import { parseEmoji, reactionKey, messageLinkParts, roleProblem, rolesFor, OptinStore, handleReaction, handleOptin, ANY } from '../src/reaction-roles.js';
+import { parseEmoji, reactionKey, messageLinkParts, roleProblem, rolesFor, OptinStore, handleReaction, ANY } from '../src/reaction-roles.js';
 
 const G = '1566203164464513104', CH = '1566205495742570686', MSG = '1570000000000000001', NSFW = '1570000000000000002', ERP = '1570000000000000003', U = '1111111111111111111';
 const perms = bits => ({ has: b => bits.includes(b) });
@@ -88,12 +88,3 @@ test('with any-reaction rules, the role stays while another reaction still earns
   } finally { await db.close(); }
 });
 
-test('only server admins can set up opt-ins', async () => {
-  const { db, store } = await setup();
-  try {
-    const ix = { user: { id: U }, guild: { id: G }, memberPermissions: perms([]), options: { getSubcommand: () => 'list' } };
-    await assert.rejects(handleOptin(ix, store, G), /Manage Server/);
-    const ok = await handleOptin({ ...ix, memberPermissions: perms([P.ManageGuild]) }, store, G);
-    assert.match(ok.embeds[0].description, /None yet/);
-  } finally { await db.close(); }
-});

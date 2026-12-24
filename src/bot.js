@@ -17,9 +17,8 @@ import { Birthdays, birthdaySchema } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
 import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
-import { handleSetup, canSetup, saveApprovalForm, saveGreetingForm } from './setup-command.js';
-import { approvalForm, APPROVAL_FORM } from './approval-welcome.js';
-import { GREETINGS, greetingForm, parseGreetingForm, sendGreeting, memberEventsAllowed } from './greetings.js';
+import { handleAdminPanel, isAdminPanel } from './admin-panel.js';
+import { GREETINGS, sendGreeting, memberEventsAllowed } from './greetings.js';
 import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
 import { RpxpStore, handleAliasReply, runReminder } from './rpxp.js';
@@ -88,7 +87,7 @@ const client = new Client({
 
 // ---- Per-server runtime (multi-server Step 4) ----
 // Each server gets its own review posts, respecs, notifications, birthdays, quest
-// feedback and staff log, built from its settings. /ledger-setup rebuilds it.
+// feedback and staff log, built from its settings. A /ledger-admin change rebuilds it.
 // rt.ledger shares the database ledger but carries that server's objects.
 const servers = new Map();
 const server = guildId => servers.get(guildId);
@@ -120,7 +119,7 @@ async function registerCommands(guild, rt) {
 async function logServer(guild, rt) {
   const s = rt.settings;
   console.log(`── ${guild.name} (${guild.id}) • ${rt.live.live ? 'LIVE' : 'OFF'}${questsOn(guild.id) ? ' • quests on' : ''} ──`);
-  if (!rt.live.live) { console.log('Off: ignored until an admin runs /ledger-setup mode live.'); return; }
+  if (!rt.live.live) { console.log('Off: ignored until an admin turns it on in /ledger-admin.'); return; }
   const roleLine = async (label, id) => { const r = id ? await guild.roles.fetch(id).catch(() => null) : null; console.log(`${label}: ${r ? `${r.name} (${id})` : `NOT FOUND (${id || 'unset'})`}.`); };
   await roleLine('Moderator role for reviews', s.review_ping_role);
   for (const id of s.staff_roles ?? []) await roleLine('Staff role', id);
@@ -146,18 +145,18 @@ async function logServer(guild, rt) {
   if (weatherOn(s)) console.log(`Weather: ${serverClimate(s)} climate.`);
   console.log(`Display name: ${s.display_name || `${guild.name} (Discord server name)`}.`);
 }
-const welcomeCard = () => notice('📒 Thanks for adding the Wickhaven Ledger', 'The Ledger is **off** until it\u2019s set up. An administrator (or anyone with Manage Server) can run `/ledger-setup view` to see what to set, then `/ledger-setup mode live` to turn it on.', 'info');
+const welcomeCard = () => notice('📒 Thanks for adding the Wickhaven Ledger', 'The Ledger is **off** until it\u2019s set up. An administrator (or anyone with Manage Server) can run `/ledger-admin` to see what to set, choose channels and roles, and turn it on.', 'info');
 async function startServer(guild, { log = false, joined = false } = {}) {
   try {
     await guildConfig.ensure(guild.id);
     const rt = await buildServer(guild.id);
     await registerCommands(guild, rt);
     if (log) await logServer(guild, rt);
-    if (rt.live.live) await report(guild.id, notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${rt.live.hunting.size || rt.live.mining.size ? '' : '\nHunting/mining AP is off: add channels with `/ledger-setup gathering-add`.'}`, 'success')).catch(() => console.error(`Startup notice could not be posted in ${guild.name}; check the staff log channel permissions.`));
+    if (rt.live.live) await report(guild.id, notice('📒 The Ledger is online', `**Live AP is on.** Tupper posts in in-character channels earn AP for approved players. This channel logs awards and messages held for review.${rt.live.hunting.size || rt.live.mining.size ? '' : '\nHunting/mining AP is off: add channels in `/ledger-admin` → **AP & RP XP**.'}`, 'success')).catch(() => console.error(`Startup notice could not be posted in ${guild.name}; check the staff log channel permissions.`));
     if (joined) await guild.systemChannel?.send(welcomeCard()).catch(() => console.log(`Welcome message could not be posted in ${guild.name}; no system channel access.`));
   } catch (e) { console.error(`Server ${guild.name} (${guild.id}) could not start. Reason: ${e?.code ?? 'no code'} ${e?.message ?? 'unknown'}`); }
 }
-// After a /ledger-setup change: rebuild that server and update its commands.
+// After a /ledger-admin change: rebuild that server and update its commands.
 async function refreshServer(guildId) {
   const rt = await buildServer(guildId);
   const guild = client.guilds.cache.get(guildId);
@@ -237,14 +236,14 @@ client.once(Events.ClientReady, async () => {
 client.on(Events.GuildCreate, guild => { console.log(`Joined ${guild.name} (${guild.id}).`); void startServer(guild, { log: true, joined: true }); });
 client.on(Events.GuildDelete, guild => { servers.delete(guild.id); registered.delete(guild.id); console.log(`Removed from ${guild.name ?? guild.id}.`); });
 
-const offNotice = () => notice('The Ledger is off', 'An administrator needs to set it up and turn it on with `/ledger-setup`.', 'neutral');
+const offNotice = () => notice('The Ledger is off', 'An administrator needs to set it up and turn it on with `/ledger-admin`.', 'neutral');
 const ephemeral = p => ({ ...p, flags: MessageFlags.Ephemeral });
 // Tickets: /ticket, the panel buttons, the Resolve button and their forms.
 async function ticketInteraction(interaction, rt) {
   const guildId = rt.guildId, store = ledger.tickets;
   const ctx = { store, settings: rt.settings, report: p => report(guildId, p), serverName: rt.settings.display_name || interaction.guild?.name || 'this server' };
   const answer = async p => interaction.deferred || interaction.replied ? interaction.editReply(p) : interaction.reply(ephemeral(p));
-  const off = () => answer(notice('Tickets are off', 'Ask an administrator to set the Ticket channel and Ticket archive channel with `/ledger-setup channel`.', 'neutral'));
+  const off = () => answer(notice('Tickets are off', 'Ask an administrator to set the Ticket channel and Ticket archive channel in `/ledger-admin` → **Scenes & tickets**.', 'neutral'));
   try {
     if (interaction.isChatInputCommand()) {
       if (interaction.options.getSubcommand() === 'open') {
@@ -292,58 +291,13 @@ client.on(Events.InteractionCreate, async interaction => {
   const rt = server(guildId), off = !rt?.live.live;
   if (interaction.isAutocomplete()) {
     if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
-    else if (['ticket', 'ledger-tickets'].includes(interaction.commandName) && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
+    else if (interaction.commandName === 'ticket' && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'ledger-event' && !off) await interaction.respond(await ledger.events.autocomplete(interaction).catch(() => [])).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;
   }
-  if (interaction.isChatInputCommand() && interaction.commandName === 'ledger-setup') {
-    // A form has to be the first reply, so the approval DM editor opens before anything is deferred.
-    if (interaction.options.getSubcommand() === 'approval-dm' && interaction.options.getString('action') === 'edit' && canSetup(interaction)) {
-      try { await interaction.showModal(await approvalForm(client, interaction.guild, (await guildConfig.get(guildId)).settings)); }
-      catch (error) { console.error(`Approval DM form could not open: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`); await interaction.reply(ephemeral(notice('Form not opened', 'Try again in a moment.'))).catch(() => {}); }
-      return;
-    }
-    const editing = interaction.options.getSubcommand();
-    if (Object.hasOwn(GREETINGS, editing) && interaction.options.getString('action') === 'edit' && canSetup(interaction)) {
-      try { await interaction.showModal(greetingForm(editing, interaction.guild, (await guildConfig.get(guildId)).settings, interaction.options.getChannel('channel')?.id)); }
-      catch (error) { console.error(`${GREETINGS[editing].label} form could not open: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`); await interaction.reply(ephemeral(notice('Form not opened', 'Try again in a moment.'))).catch(() => {}); }
-      return;
-    }
-    try {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await interaction.editReply(await handleSetup(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer, memberEvents }));
-    } catch (error) {
-      console.error(`Ledger setup did not complete: ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`);
-      if (interaction.deferred) await interaction.editReply(notice('Setup not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup view` to see what was saved.')).catch(() => {});
-    }
-    return;
-  }
-  if (interaction.isModalSubmit() && interaction.customId === APPROVAL_FORM) {
-    try {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await interaction.editReply(await saveApprovalForm(interaction, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer }));
-    } catch (error) {
-      if (!(error instanceof UserError)) console.error(`Approval DM could not be saved: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`);
-      // Hand the text back so nothing typed is lost.
-      if (interaction.deferred) await interaction.editReply(payload([notice('Approval DM not saved', error instanceof UserError ? error.message : 'The change couldn\u2019t be confirmed. Run `/ledger-setup approval-dm` with Preview to see what was saved.').embeds[0],
-        card({ title: 'What you wrote (copy it before trying again)', description: interaction.fields.getTextInputValue('body'), tone: 'neutral' })])).catch(() => {});
-    }
-    return;
-  }
-  const greetingEdit = interaction.isModalSubmit() ? parseGreetingForm(interaction.customId) : null;
-  if (greetingEdit) {
-    const { label } = GREETINGS[greetingEdit.kind];
-    try {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await interaction.editReply(await saveGreetingForm(interaction, greetingEdit, { store: guildConfig, quests: questsOn(guildId), onChange: refreshServer, memberEvents }));
-    } catch (error) {
-      if (!(error instanceof UserError)) console.error(`${label} could not be saved: ${error?.code ?? ''} ${error?.message ?? 'unknown'}`);
-      if (interaction.deferred) await interaction.editReply(payload([notice(`${label} not saved`, error instanceof UserError ? error.message : `The change couldn\u2019t be confirmed. Run \`/ledger-setup ${greetingEdit.kind}\` with Preview to see what was saved.`).embeds[0],
-        card({ title: 'What you wrote (copy it before trying again)', description: interaction.fields.getTextInputValue('body'), tone: 'neutral' })])).catch(() => {});
-    }
-    return;
-  }
+  if (isAdminPanel(interaction) || (interaction.isChatInputCommand() && interaction.commandName === 'ledger-admin'))
+    return void await handleAdminPanel(interaction, { store: guildConfig, quests: questsOn(guildId), live: !off, memberEvents, onChange: refreshServer, optin: ledger.optin, tickets: ledger.tickets });
   if (isPlayerPanel(interaction) || (interaction.isChatInputCommand() && interaction.commandName === 'ledger')) {
     if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
     return void await handlePlayerPanel(interaction, { ledger: rt.ledger, guildId, settings: rt.settings, birthdays: rt.birthdays });
@@ -526,7 +480,7 @@ for (const [event, kind] of [[Events.GuildMemberAdd, 'welcome'], [Events.GuildMe
     if (!rt?.live.live) return;
     sendGreeting(kind, { member, guild: member.guild, settings: rt.settings, send: async (channelId, p) => (await client.channels.fetch(channelId)).send(p) }).catch(async e => {
       console.error(`${GREETINGS[kind].label} could not be posted in ${member.guild.name}: ${e?.code ?? ''} ${e?.message ?? 'unknown'}`);
-      await report(member.guild.id, notice(`${GREETINGS[kind].label} not posted`, `<@${member.id}> ${kind === 'welcome' ? 'joined' : 'left'}, but the Ledger couldn\u2019t post in <#${rt.settings[GREETINGS[kind].channel]}>. An administrator can run \`/ledger-setup check\` to see why.`, 'warning')).catch(() => {});
+      await report(member.guild.id, notice(`${GREETINGS[kind].label} not posted`, `<@${member.id}> ${kind === 'welcome' ? 'joined' : 'left'}, but the Ledger couldn\u2019t post in <#${rt.settings[GREETINGS[kind].channel]}>. An administrator can open \`/ledger-admin\` to see why.`, 'warning')).catch(() => {});
     });
   });
 // Someone who leaves gives up their event spots (needs Server Members Intent).
