@@ -6,9 +6,9 @@ embed <drac2>
 #      Already created? Update it instead:                   !gvar edit <ID> <whole file>
 #   2. Put that ID in the using() line below.
 #   3. Install this as a SERVER alias:                       !servalias weather <this whole file>
-#   4. Server settings. Climate must match /ledger-setup (Climate). effects is optional text per weather type:
+#   4. Server settings. Climate must match /ledger-admin (Weather page, Climate). effects is optional text per weather type:
 #      !svar weather_settings {"climate": "temperate", "effects": {"overcast": "+2 trapping on the Outlands roads"}}
-# Forced weather: staff use /ledger-weather set, which gives them the !svar weather_override command to run.
+# Forced weather: staff use /ledger-staff weather set, which gives them the !svar weather_override command to run.
 using(wx="PASTE-WEATHER-MODULE-GVAR-ID")
 a = &ARGS&
 tomorrow = len(a) > 0 and a[0].lower() in ["tomorrow", "tmr", "next"]

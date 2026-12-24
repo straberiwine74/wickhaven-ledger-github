@@ -9,7 +9,7 @@
 #   if w["key"] == "storm":
 #       ...
 # Server settings (svar weather_settings): {"climate": "temperate"}
-# Forced weather (svar weather_override): set from the !svar command /ledger-weather gives staff.
+# Forced weather (svar weather_override): set from the !svar command /ledger-staff weather gives staff.
 
 TYPES = {"clear":["☀️","Clear Skies","clear skies"],"overcast":["☁️","Overcast","grey and overcast"],"drizzle":["🌦️","Drizzle","a light, steady drizzle"],"rain":["🌧️","Rain","rain"],"downpour":["🌧️","Downpour","heavy tropical downpours"],"storm":["⛈️","Storm","thunderstorms"],"tropical_storm":["🌀","Tropical Storm","a howling tropical storm"],"sea_fog":["🌫️","Sea Fog","thick fog rolling in off the water"],"fog":["🌫️","Fog","fog"],"humid":["🌡️","Muggy","hot, sticky air"],"heat":["🥵","Summer Heat","punishing heat"],"gale":["💨","Gale","strong, gusting winds"],"sandstorm":["🏜️","Sandstorm","a hot wind full of sand and dust"],"frost":["❄️","Frost","a hard frost"],"snow":["🌨️","Snow","snow"],"blizzard":["🌬️","Blizzard","a blinding blizzard"],"ice_storm":["🧊","Ice Storm","freezing rain glazing everything in ice"],"blue_lights":["✨","Blue Lights","strange blue lights drifting in the sky"]}
 BRIEF = ["blue_lights"]

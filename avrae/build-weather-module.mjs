@@ -17,7 +17,7 @@ export const moduleText = () => `# Wickhaven Ledger weather module (Avrae gvar).
 #   if w["key"] == "storm":
 #       ...
 # Server settings (svar weather_settings): {"climate": "temperate"}
-# Forced weather (svar weather_override): set from the !svar command /ledger-weather gives staff.
+# Forced weather (svar weather_override): set from the !svar command /ledger-staff weather gives staff.
 
 TYPES = ${JSON.stringify(TYPES)}
 BRIEF = ${JSON.stringify(BRIEF)}

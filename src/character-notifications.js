@@ -21,7 +21,7 @@ export class CharacterNotifications{
         await user.send(message(card({title:`✏️ Changes requested: ${clean(c.name)}`,description:'Staff reviewed your character and asked for a few changes before approval.',tone:'warning',fields:[
           {name:'What to change',value:review.note},
           {name:'Review post',value:link},
-          {name:'When you\u2019re done',value:'Click **Resubmit Changes** in your review thread, or use `/ledger-character resubmit` with the same name. If your links or stat set changed, use `/ledger-character submit` again instead. Your review returns to Pending and Moderators are alerted.'}]}),{nonce:requestId,enforceNonce:true}));
+          {name:'When you\u2019re done',value:'Click **Resubmit Changes** in your review thread, or open `/ledger` → **Characters**, choose the character and click **Resubmit**. If your links or stat set changed, click **Submit a character** there instead and use the same name. Your review returns to Pending and Moderators are alerted.'}]}),{nonce:requestId,enforceNonce:true}));
       }catch(error){
         errorCode=String(Number.isInteger(error.code)?error.code:'unknown');
         status=[50007,10013,50001,50013].includes(error.code)?'blocked':n.attempts>=4?'failed':'pending';
@@ -50,6 +50,6 @@ export async function notifyChanges(ledger,requestId){
     if(state==='blocked')return 'Discord blocked the player DM. The request is saved in the review post; contact the player there.';
     if(state==='failed')return 'DM delivery failed after retries. The request remains saved; contact the player in the review post.';
     if(state==='obsolete')return 'This request was superseded; no outdated DM was sent.';
-    return 'DM delivery is queued or already processed. Check /ledger-review for delivery status.';
+    return 'DM delivery is queued or already processed. Check /ledger-staff character review for delivery status.';
   }catch{return 'The changes were saved, but DM delivery could not be confirmed. It remains queued for retry.';}
 }

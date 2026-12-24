@@ -18,14 +18,14 @@
 
 <h2>What the Ledger does</h2>
 <ul>
-<li><strong>AP for writing:</strong> 1 AP per 300 words of Tupperbox posts in in-character channels, for players with an approved character.</li>
-<li><strong>Character reviews:</strong> players submit with <code>/ledger-character submit</code>. The Ledger opens a private review thread, pings your staff, and swaps the player's roles when you approve.</li>
+<li><strong>AP for writing:</strong> 1 AP per 300 words of Tupper posts in in-character channels, for players with an approved character.</li>
+<li><strong>Character reviews:</strong> players submit from <code>/ledger</code>. The Ledger opens a private review thread, pings your staff, and swaps the player's roles when you approve.</li>
 <li><strong>Character slots, respecs and retirements</strong>, all tracked for you.</li>
-<li><strong>RP XP:</strong> the same posts bank XP per character, which players claim and apply in Avrae with <code>!ledgerxp</code>. On by default with Alluria's rates.</li>
+<li><strong>RP XP:</strong> the same posts bank XP per character, which players claim and apply with <code>!ledgerxp</code>. On by default with Alluria's rates.</li>
 <li><strong>Opt-in roles:</strong> posts that give a role when players react.</li>
 <li><strong>Scene tracking:</strong> players join scenes with <code>/scene</code> and get a DM when it's their turn or a scene goes quiet.</li>
 <li><strong>Events:</strong> signup posts with a waitlist, a reminder and a role for each party.</li>
-<li><strong>Keyword alerts:</strong> players choose names or words with <code>/alerts</code> and get a DM when someone says one.</li>
+<li><strong>Keyword alerts:</strong> players choose names or words and get a DM when someone says one.</li>
 <li><strong>Extras you can turn on:</strong> support tickets (private threads with staff, archived with a transcript), daily AP for hunting and mining, welcome and goodbye messages, birthday shout-outs, a daily weather post, and anonymous quest reviews.</li>
 </ul>
 <p>Every server's AP, characters and settings are kept separate. Nothing from another server shows up in yours. Share the <a href="the-ledger.html">player guide</a> with your players and the <a href="ledger-moderators.html">moderator guide</a> with your staff.</p>
@@ -34,92 +34,96 @@
 <ul>
 <li>It starts <strong>off</strong>. It ignores every message, so nobody earns AP by accident.</li>
 <li>It posts <strong>📒 Thanks for adding the Wickhaven Ledger</strong> in your server's system channel (the one Discord uses for join messages).</li>
-<li>The only command it adds is <code>/ledger-setup</code>. Everything else appears once you turn it on.</li>
+<li>The only command it adds is <code>/ledger-admin</code>. Everything else appears once you turn it on.</li>
 </ul>
 
 <h2>Before you start: the Ledger's permissions</h2>
-<p>Open <strong>Server Settings → Roles</strong>, find the Ledger's role, and set these. <code>/ledger-setup check</code> tells you if anything's missing.</p>
+<p>Open <strong>Server Settings → Roles</strong>, find the Ledger's role, and set these. The Overview page in <code>/ledger-admin</code> tells you if anything's missing.</p>
 <div class="table-wrap"><table><thead><tr><th>Where</th><th>The Ledger needs</th><th>Why</th></tr></thead><tbody>
 <tr><td>Whole server</td><td>Manage Webhooks</td><td>To confirm a Tupper post really came from that player. Without it, Tupper posts earn no AP.</td></tr>
 <tr><td>Whole server</td><td>Manage Roles, and its role placed <strong>above</strong> your Applicant, Adventurer and Birthday roles</td><td>To give and remove those roles. Only needed if you set them. Events need Manage Roles too.</td></tr>
 <tr><td>Event channel</td><td>View Channel, Send Messages, Embed Links, Attach Files, Read Message History, Send Messages in Threads</td><td>To post events, pictures and reminders.</td></tr>
+<tr><td>Channels events are moved to</td><td>The same as the event channel, plus Manage Webhooks and Create Public Threads. <strong>Manage Threads</strong> in the old channel too</td><td>Only for <code>/ledger-event move</code>. Manage Threads lets it lock or delete the old thread. The command checks first and names anything missing.</td></tr>
 <tr><td>In-character channels</td><td>View Channel, Read Message History</td><td>To count words in RP posts.</td></tr>
 <tr><td>Character review channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open and manage private review threads.</td></tr>
 <tr><td>Staff log, welcome, goodbye, birthday, weather and quest feedback channels</td><td>View Channel, Send Messages, Embed Links</td><td>To post there.</td></tr>
-<tr><td>Hunting and mining channels</td><td>View Channel</td><td>To see Avrae confirm a hunt or a mine.</td></tr>
+<tr><td>Hunting and mining channels</td><td>View Channel</td><td>To see a hunt or a mine confirmed.</td></tr>
 <tr><td>Ticket channel</td><td>View Channel, Create Private Threads, Send Messages in Threads, Read Message History, Embed Links, Manage Threads</td><td>To open private ticket threads.</td></tr>
 <tr><td>Ticket archive channel</td><td>View Channel, Send Messages, Embed Links, Attach Files</td><td>To save resolved tickets and their transcripts. Keep this channel <strong>staff-only</strong>.</td></tr>
 </tbody></table></div>
 <div class="callout">Your <strong>review ping role</strong> must be <strong>mentionable</strong>, or the Ledger needs <strong>Mention @everyone, @here, and All Roles</strong> in the review channel. Otherwise it can't ping staff about new characters.</div>
 
 <h2>Set it up, step by step</h2>
+<p>Everything is in one private panel. Type <code>/ledger-admin</code>, then use the <strong>Go to a page…</strong> menu to move around. Changes save right away.</p>
 <div class="card"><ol class="steps">
-<li><div><h4><code>/ledger-setup view</code></h4><p>Shows every setting and what's still missing. ✅ set and working · ⚠️ set, but needs attention · ❌ required to go live · ➖ optional, not set.</p></div></li>
-<li><div><h4>Set the three required settings</h4><p><code>/ledger-setup channel setting:Staff log channel</code> (a private staff text channel)<br><code>/ledger-setup channel setting:Character review channel</code> (a text channel, not a forum)<br><code>/ledger-setup role setting:Review ping role</code> (the role pinged for new characters and respecs)</p></div></li>
-<li><div><h4>Add your staff roles</h4><p><code>/ledger-setup staff-add role:</code> for each role that should review characters and fix AP. Administrators always count as staff.</p></div></li>
-<li><div><h4>Block AP in out-of-character spaces</h4><p><code>/ledger-setup exclude-add channel:</code> for your OOC, rules, help and staff channels. Pick a whole <strong>category</strong> to block everything in it. Do this <strong>before</strong> going live: every channel the Ledger can see earns AP unless you exclude it.</p></div></li>
+<li><div><h4>Open <code>/ledger-admin</code></h4><p>The <strong>Overview</strong> page shows whether the Ledger is on, which required settings are missing and any permission it needs.</p></div></li>
+<li><div><h4>Set the three required settings</h4><p><strong>Staff &amp; logs</strong> page: <strong>Staff log channel</strong> (a private staff text channel) and <strong>Review ping role</strong> (pinged for new characters and respecs).<br><strong>Characters</strong> page: <strong>Character review channel</strong> (a text channel, not a forum).<br>For each one, choose it from <strong>Change a setting…</strong> and pick the channel or role.</p></div></li>
+<li><div><h4>Add your staff roles</h4><p><strong>Staff &amp; logs</strong> → <strong>Staff roles</strong>: every role that should review characters and fix AP. Administrators always count as staff.</p></div></li>
+<li><div><h4>Block AP in out-of-character spaces</h4><p><strong>AP &amp; RP XP</strong> → <strong>No-AP channels</strong>: your OOC, rules, help and staff channels. Pick a whole <strong>category</strong> to block everything in it. Do this <strong>before</strong> going live: every channel the Ledger can see earns AP unless you exclude it.</p></div></li>
 <li><div><h4>Set any optional settings</h4><p>Approval roles, character directory, birthdays and so on. See the table below.</p></div></li>
-<li><div><h4><code>/ledger-setup check</code></h4><p>Lists anything the Ledger can't do yet, like a missing permission or a role placed too high. Fix each one and run it again until you see <strong>✅ The Ledger is ready</strong>.</p></div></li>
-<li><div><h4><code>/ledger-setup mode value:live</code></h4><p>Turns the Ledger on. It won't switch if a required setting is missing, and it tells you which one. Your staff log then gets <strong>📒 The Ledger is online</strong>.</p></div></li>
+<li><div><h4>Check again</h4><p>Go back to <strong>Overview</strong>. It lists anything the Ledger can't do yet, like a missing permission or a role placed too high. Fix each one and click <strong>Check again</strong> until you see <strong>✅ The Ledger is ready</strong>.</p></div></li>
+<li><div><h4>Turn on</h4><p>Click <strong>Turn on</strong> on the Overview page. The button stays gray until every required setting is set. Your staff log then gets <strong>📒 The Ledger is online</strong>.</p></div></li>
 </ol></div>
+<p>On each page: ✅ set · ⚠️ needs attention · ❌ required · ➖ optional.</p>
 
 <h2>Every setting</h2>
-<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Set with</th><th>What it does</th></tr></thead><tbody>
-<tr><td colspan="3"><span class="tag">Core</span></td></tr>
-<tr><td><strong>Staff roles</strong></td><td><code>staff-add</code> / <code>staff-remove</code></td><td>Roles that can use staff commands and review buttons.</td></tr>
-<tr><td><strong>Review ping role</strong> ❌</td><td><code>role</code></td><td>Pinged when a character or respec is ready for review.</td></tr>
-<tr><td><strong>Staff log channel</strong> ❌</td><td><code>channel</code></td><td>Private log of AP awards, held messages, retirements and Ledger notices.</td></tr>
-<tr><td>Display name</td><td><code>text</code></td><td>Name used in welcome and birthday messages. Blank uses your Discord server name.</td></tr>
-<tr><td colspan="3"><span class="tag">Characters</span></td></tr>
-<tr><td><strong>Character review channel</strong> ❌</td><td><code>channel</code></td><td>Text channel where private review and respec threads open.</td></tr>
-<tr><td>Applicant role</td><td><code>role</code></td><td>Removed when a character is approved.</td></tr>
-<tr><td>Adventurer role</td><td><code>role</code></td><td>Added when a character is approved.</td></tr>
-<tr><td>Character directory forum</td><td><code>channel</code></td><td>Forum where approved players post their character. Linked in the approval welcome.</td></tr>
-<tr><td>Directory template link</td><td><code>text</code></td><td>Discord link to your directory template post.</td></tr>
-<tr><td>Bot commands channel</td><td><code>channel</code></td><td>Where the approval welcome tells players to run <code>!import</code>.</td></tr>
-<tr><td>Looking-for-group channel</td><td><code>channel</code></td><td>Linked in the approval welcome.</td></tr>
-<tr><td>Approval DM</td><td><code>approval-dm</code></td><td>Your own wording for the DM players get when they're approved. See <a href="#approval-dm">Approval DM</a>.</td></tr>
-<tr><td colspan="3"><span class="tag">AP</span></td></tr>
-<tr><td>No-AP channels</td><td><code>exclude-add</code> / <code>exclude-remove</code></td><td>Channels, forums or whole categories that never earn writing AP. Up to 50.</td></tr>
-<tr><td>Hunting channels</td><td><code>gathering-add</code> / <code>gathering-remove</code> (kind: Hunting)</td><td><code>!hunt end</code> in any of these earns daily gathering AP. Add as many channels as you need, or a whole <strong>category</strong> to cover every channel in it. Off if none.</td></tr>
-<tr><td>Mining channels</td><td><code>gathering-add</code> / <code>gathering-remove</code> (kind: Mining)</td><td><code>!mine</code> in any of these earns daily gathering AP. Channels or whole categories, same as hunting. Off if none.</td></tr>
-<tr><td colspan="3"><span class="tag">Welcome and goodbye</span></td></tr>
-<tr><td>Welcome channel and message</td><td><code>welcome</code></td><td>Posts a card when someone joins, in your own words. Off until you set a channel. See <a href="#welcome-goodbye">Welcome and goodbye</a>.</td></tr>
-<tr><td>Goodbye channel and message</td><td><code>goodbye</code></td><td>Posts a short message when someone leaves. Off until you set a channel.</td></tr>
-<tr><td colspan="3"><span class="tag">Events</span></td></tr>
-<tr><td>Event channel, host roles and time zone</td><td><code>events</code></td><td>Where events post, who can post them, and the time zone hosts start with (default <strong>America/Chicago</strong>). Off until you set a channel. See <a href="#events">Events</a>.</td></tr>
-<tr><td colspan="3"><span class="tag">Community</span></td></tr>
-<tr><td>Birthday channel</td><td><code>channel</code></td><td>Birthday shout-outs post here. <code>/birthday</code> is off if blank.</td></tr>
-<tr><td>Birthday role</td><td><code>role</code></td><td>Given to players for the day on their birthday.</td></tr>
-<tr><td>Quest feedback forum</td><td><code>channel</code></td><td>Forum where <code>/quest</code> posts anonymous reviews. <code>/quest</code> is off if blank.</td></tr>
-<tr><td>Quest feedback audit channel</td><td><code>channel</code></td><td>Private staff channel recording who wrote each review.</td></tr>
-<tr><td colspan="3"><span class="tag">Weather</span></td></tr>
-<tr><td>Weather channel</td><td><code>channel</code></td><td>The day's weather posts here at midnight UTC. Weather (and <code>/weather</code>) is off if blank.</td></tr>
-<tr><td>Climate</td><td><code>option</code></td><td>What your weather is like. Default <strong>temperate</strong>. See <a href="#weather">Weather</a>.</td></tr>
-<tr><td colspan="3"><span class="tag">RP rewards</span></td></tr>
-<tr><td>RP XP per word</td><td><code>rewards</code></td><td>Base XP per counted word. Default <strong>0.08</strong>. Set this and per post to 0 to turn RP XP off.</td></tr>
-<tr><td>RP XP per post</td><td><code>rewards</code></td><td>Base XP added for each counted post. Default <strong>1.5</strong>.</td></tr>
-<tr><td>RP XP daily cap</td><td><code>rewards</code></td><td>Most base XP one player can bank per UTC day, across their characters. Default <strong>1000</strong>; 0 = no cap.</td></tr>
-<tr><td>RP XP minimum claim</td><td><code>rewards</code></td><td>Base XP a character needs before it can be claimed. Default <strong>100</strong>.</td></tr>
-<tr><td>RP XP maximum claim</td><td><code>rewards</code></td><td>Most base XP per claim. Default <strong>0</strong> (no maximum).</td></tr>
-<tr><td>RP XP claim anytime</td><td><code>rewards</code></td><td><strong>off</strong> (default): claims open only on the claim day. <strong>on</strong>: any day.</td></tr>
-<tr><td>RP XP claim day</td><td><code>rewards</code></td><td>Day (UTC) the reminder posts and claims open. Default <strong>sunday</strong>.</td></tr>
-<tr><td>RP XP reminder channel</td><td><code>channel</code></td><td>The weekly claim reminder posts here. No reminder if blank.</td></tr>
-<tr><td>RP XP reminder role</td><td><code>role</code></td><td>Pinged by the weekly reminder. Optional.</td></tr>
-<tr><td>Scene turn reminder (hours)</td><td><code>option</code></td><td>Hours after someone else posts before a player is DMed that it's their turn. Default <strong>24</strong>; 0 = no turn reminders.</td></tr>
-<tr><td>Scene quiet reminder (days)</td><td><code>option</code></td><td>Days without a post before everyone in the scene is DMed (repeats every that many days). Default <strong>3</strong>; 0 = off.</td></tr>
-<tr><td>Keyword alerts</td><td><code>option</code></td><td><strong>on</strong> (default): players can use <code>/alerts</code>. <strong>off</strong>: no alerts, and the command disappears.</td></tr>
-<tr><td>Ticket channel</td><td><code>channel</code></td><td>Text channel where private ticket threads open. Tickets (and <code>/ticket</code>) are off until this and the archive are set.</td></tr>
-<tr><td>Ticket archive channel</td><td><code>channel</code></td><td>Staff-only text channel or forum where resolved tickets are saved with a transcript. A forum gives each ticket its own post.</td></tr>
-<tr><td>Open tickets per player</td><td><code>option</code></td><td>Most open tickets one player can have. Default <strong>3</strong>; 0 = no limit.</td></tr>
-<tr><td>Resolved ticket threads</td><td><code>option</code></td><td><strong>lock</strong> (default): lock and archive the thread after the transcript is saved. <strong>delete</strong>: delete it once the transcript is saved.</td></tr>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>What it does</th></tr></thead><tbody>
+<tr><td colspan="2"><span class="tag">Staff &amp; logs page</span></td></tr>
+<tr><td><strong>Staff roles</strong></td><td>Roles that can use staff commands and review buttons.</td></tr>
+<tr><td><strong>Review ping role</strong> ❌</td><td>Pinged when a character or respec is ready for review.</td></tr>
+<tr><td><strong>Staff log channel</strong> ❌</td><td>Private log of AP awards, held messages, retirements and Ledger notices.</td></tr>
+<tr><td>Display name</td><td>Name used in welcome and birthday messages. Blank uses your Discord server name.</td></tr>
+<tr><td colspan="2"><span class="tag">Characters page</span></td></tr>
+<tr><td><strong>Character review channel</strong> ❌</td><td>Text channel where private review and respec threads open.</td></tr>
+<tr><td>Applicant role</td><td>Removed when a character is approved.</td></tr>
+<tr><td>Adventurer role</td><td>Added when a character is approved.</td></tr>
+<tr><td>Character directory forum</td><td>Forum where approved players post their character. Linked in the approval welcome.</td></tr>
+<tr><td>Directory template link</td><td>Discord link to your directory template post.</td></tr>
+<tr><td>Bot commands channel</td><td>Where the approval welcome tells players to run <code>!import</code>.</td></tr>
+<tr><td>Looking-for-group channel</td><td>Linked in the approval welcome.</td></tr>
+<tr><td>Approval DM</td><td>Your own wording for the DM players get when they're approved. See <a href="#approval-dm">Approval DM</a>.</td></tr>
+<tr><td colspan="2"><span class="tag">AP &amp; RP XP page</span></td></tr>
+<tr><td>No-AP channels</td><td>Channels, forums or whole categories that never earn writing AP. Up to 50.</td></tr>
+<tr><td>Hunting channels</td><td><code>!hunt end</code> in any of these earns daily gathering AP. Add as many channels as you need, or a whole <strong>category</strong> to cover every channel in it. Off if none.</td></tr>
+<tr><td>Mining channels</td><td><code>!mine</code> in any of these earns daily gathering AP. Channels or whole categories, same as hunting. Off if none.</td></tr>
+<tr><td colspan="2"><span class="tag">Welcome &amp; goodbye page</span></td></tr>
+<tr><td>Welcome channel and message</td><td>Posts a card when someone joins, in your own words. Off until you set a channel. See <a href="#welcome-goodbye">Welcome and goodbye</a>.</td></tr>
+<tr><td>Goodbye channel and message</td><td>Posts a short message when someone leaves. Off until you set a channel.</td></tr>
+<tr><td colspan="2"><span class="tag">Events page</span></td></tr>
+<tr><td>Event channel, host roles and time zone</td><td>Where events post, who can post them, and the time zone hosts start with (default <strong>America/Chicago</strong>). Off until you set a channel. See <a href="#events">Events</a>.</td></tr>
+<tr><td colspan="2"><span class="tag">Community page</span></td></tr>
+<tr><td>Birthday channel</td><td>Birthday shout-outs post here. Birthdays are off if blank.</td></tr>
+<tr><td>Birthday role</td><td>Given to players for the day on their birthday.</td></tr>
+<tr><td>Quest feedback forum</td><td>Forum where <code>/quest rate</code> posts anonymous reviews. Off if blank.</td></tr>
+<tr><td>Quest feedback audit channel</td><td>Private staff channel recording who wrote each review.</td></tr>
+<tr><td>Keyword alerts</td><td><strong>on</strong> (default): players can add alerts in <code>/ledger</code>. <strong>off</strong>: no alerts, and the button disappears.</td></tr>
+<tr><td colspan="2"><span class="tag">Weather page</span></td></tr>
+<tr><td>Weather channel</td><td>The day's weather posts here at midnight UTC. Weather (and <code>/weather</code>) is off if blank.</td></tr>
+<tr><td>Climate</td><td>What your weather is like. Default <strong>temperate</strong>. See <a href="#weather">Weather</a>.</td></tr>
+<tr><td colspan="2"><span class="tag">AP &amp; RP XP page: RP XP</span></td></tr>
+<tr><td>RP XP per word</td><td>Base XP per counted word. Default <strong>0.08</strong>. Set this and per post to 0 to turn RP XP off.</td></tr>
+<tr><td>RP XP per post</td><td>Base XP added for each counted post. Default <strong>1.5</strong>.</td></tr>
+<tr><td>RP XP daily cap</td><td>Most base XP one player can bank per UTC day, across their characters. Default <strong>1000</strong>; 0 = no cap.</td></tr>
+<tr><td>RP XP minimum claim</td><td>Base XP a character needs before it can be claimed. Default <strong>100</strong>.</td></tr>
+<tr><td>RP XP maximum claim</td><td>Most base XP per claim. Default <strong>0</strong> (no maximum).</td></tr>
+<tr><td>RP XP claim anytime</td><td><strong>off</strong> (default): claims open only on the claim day. <strong>on</strong>: any day.</td></tr>
+<tr><td>RP XP claim day</td><td>Day (UTC) the reminder posts and claims open. Default <strong>sunday</strong>.</td></tr>
+<tr><td>RP XP reminder channel</td><td>The weekly claim reminder posts here. No reminder if blank.</td></tr>
+<tr><td>RP XP reminder role</td><td>Pinged by the weekly reminder. Optional.</td></tr>
+<tr><td colspan="2"><span class="tag">Scenes &amp; tickets page</span></td></tr>
+<tr><td>Scene turn reminder (hours)</td><td>Hours after someone else posts before a player is DMed that it's their turn. Default <strong>24</strong>; 0 = no turn reminders.</td></tr>
+<tr><td>Scene quiet reminder (days)</td><td>Days without a post before everyone in the scene is DMed (repeats every that many days). Default <strong>3</strong>; 0 = off.</td></tr>
+<tr><td>Ticket channel</td><td>Text channel where private ticket threads open. Tickets (and <code>/ticket</code>) are off until this and the archive are set.</td></tr>
+<tr><td>Ticket archive channel</td><td>Staff-only text channel or forum where resolved tickets are saved with a transcript. A forum gives each ticket its own post.</td></tr>
+<tr><td>Open tickets per player</td><td>Most open tickets one player can have. Default <strong>3</strong>; 0 = no limit.</td></tr>
+<tr><td>Resolved ticket threads</td><td><strong>lock</strong> (default): lock and archive the thread after the transcript is saved. <strong>delete</strong>: delete it once the transcript is saved.</td></tr>
 </tbody></table></div>
-<p>❌ = required to go live. To unset anything, use <code>/ledger-setup clear setting:</code>. RP reward numbers go back to their defaults with <code>/ledger-setup rewards value:default</code>, and scene, alert, ticket and weather options with <code>/ledger-setup option value:default</code>. Every change is saved with who made it and when.</p>
+<p>❌ = required to go live. To undo a setting, open it and click the red button: <strong>Clear</strong>, <strong>Clear all</strong>, <strong>Turn off</strong> or <strong>Reset to default</strong>, depending on the setting. Every change is saved with who made it and when. Servers with solo expeditions also have a <strong>Quests</strong> page.</p>
 
 <h2 id="approval-dm">Approval DM</h2>
 <p>When staff approve a character, the Ledger DMs the player their next steps (or posts them in the review thread if their DMs are closed). The standard message is built from your channels and roles. To write your own:</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Open the form</h4><p><code>/ledger-setup approval-dm action:Edit</code>. It opens with your current message already filled in.</p></div></li>
+<li><div><h4>Open the form</h4><p><code>/ledger-admin</code> → <strong>Characters</strong> → <strong>Approval DM</strong> → <strong>Edit</strong>. It opens with your current message already filled in.</p></div></li>
 <li><div><h4>Edit it</h4><p>Change the title and message. New lines and Discord formatting (<code>**bold**</code>, lists, links) work. Type a channel as <code>#channel-name</code> and it becomes a link when you save.</p></div></li>
 <li><div><h4>Submit</h4><p>The Ledger saves it and shows you how it looks. It points out any channel name or placeholder it doesn't recognize.</p></div></li>
 </ol></div>
@@ -128,15 +132,15 @@
 <tr><td><code>{player}</code></td><td>An @mention of the player (message only, not the title)</td></tr>
 <tr><td><code>{server}</code></td><td>Your display name, or your Discord server's name</td></tr>
 </tbody></table></div>
-<p>The link to the player's review thread is always added at the end. <code>action:Preview</code> shows the current message, and <code>action:Reset to the standard message</code> goes back to the built-in one. Once you save your own message, changing your channels or roles in setup no longer changes it, so edit it if those move.</p>
+<p>The link to the player's review thread is always added at the end. <strong>Preview</strong> shows the current message, and <strong>Reset to standard</strong> goes back to the built-in one. Once you save your own message, changing your channels or roles in setup no longer changes it, so edit it if those move.</p>
 
 <h2 id="welcome-goodbye">Welcome and goodbye</h2>
 <p>The Ledger can greet new members and say goodbye to people who leave. Each message is separate and stays off until you give it a channel.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Open the form</h4><p><code>/ledger-setup welcome action:Edit channel:</code> and pick the channel to post in. The form opens with the current message filled in.</p></div></li>
-<li><div><h4>Write your message</h4><p>Change the title, message and picture. Discord formatting works: <code>## Heading</code>, <code>- list</code>, <code>**bold**</code>, emoji and <code>[wiki](https://link)</code>. Type a channel as <code>#channel-name</code> and it becomes a link. You can leave out an emoji at the start of the name: <code>#rules</code> finds <code>#📜》rules</code>.</p></div></li>
+<li><div><h4>Pick the channel</h4><p><code>/ledger-admin</code> → <strong>Welcome &amp; goodbye</strong> → <strong>Welcome channel</strong>.</p></div></li>
+<li><div><h4>Write your message</h4><p>On the same page, choose <strong>Welcome message</strong> → <strong>Edit</strong>. The form opens with the current message filled in. Change the title, message and picture. Discord formatting works: <code>## Heading</code>, <code>- list</code>, <code>**bold**</code>, emoji and <code>[wiki](https://link)</code>. Type a channel as <code>#channel-name</code> and it becomes a link. You can leave out an emoji at the start of the name: <code>#rules</code> finds <code>#📜》rules</code>.</p></div></li>
 <li><div><h4>Submit</h4><p>The Ledger saves it, shows you how it looks and tells you if anything stops it from posting.</p></div></li>
-<li><div><h4>Do the same for goodbye</h4><p><code>/ledger-setup goodbye action:Edit channel:</code>. The goodbye is a plain message, so it has no title or picture.</p></div></li>
+<li><div><h4>Do the same for goodbye</h4><p>Use <strong>Goodbye channel</strong> and <strong>Goodbye message</strong>. The goodbye is a plain message, so it has no title or picture.</p></div></li>
 </ol></div>
 <div class="table-wrap"><table><thead><tr><th>Type this</th><th>Everyone sees</th></tr></thead><tbody>
 <tr><td><code>{name}</code></td><td>The member's display name</td></tr>
@@ -146,37 +150,37 @@
 </tbody></table></div>
 <p><strong>Picture</strong> can be <code>member</code> (their profile picture), <code>server</code> (your server icon), <code>none</code>, or a link that starts with <code>https://</code>.</p>
 <ul>
-<li><code>action:Preview</code> shows the message, <code>action:Set channel</code> moves it, <code>action:Turn off</code> stops it but keeps your wording, and <code>action:Reset</code> brings back the standard message.</li>
+<li>On the message: <strong>Preview</strong> shows it and <strong>Reset to standard</strong> brings back the standard one. On the channel: pick another to move it, or <strong>Turn off</strong> to stop it and keep your wording.</li>
 <li>They post only while the Ledger is <strong>live</strong>. Bots joining or leaving are skipped.</li>
 <li>Discord doesn't say why someone left, so kicked and banned members get the goodbye too.</li>
-<li>"Server Members Intent" in <code>/ledger-setup check</code> means the bot's owner has to turn on a switch in the Discord Developer Portal. You can't fix that one from your server.</li>
+<li>"Server Members Intent" on the Overview page means the bot's owner has to turn on a switch in the Discord Developer Portal. You can't fix that one from your server.</li>
 </ul>
 
 <h2>RP XP</h2>
 <p>Every Tupper post that counts for AP also banks <strong>base RP XP</strong> for the character it was posted as. The defaults match Alluria: 0.08 XP per word plus 1.5 per post, so a 300-word post banks 25.5 XP. RP XP has its own daily cap and doesn't use up AP.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Install the Avrae alias</h4><p>Paste <code>avrae/ledgerxp-alias.txt</code> from the Ledger's repo as a <strong>server</strong> alias: <code>!servalias ledgerxp</code> followed by the file's contents. It has to be a server alias so the Ledger can verify it.</p></div></li>
-<li><div><h4>Optional: change the multiplier, gold or XP variable</h4><p>Defaults: gold is 20% of the XP, multipliers ×1 at level 1, ×2 at 6, ×4 at 10, ×6 at 14, ×8 at 18, and XP is kept in the <code>xp</code> cvar. To change them: <code>!svar ledgerxp_settings {"gold_percentage": 0.2, "level_multiplier": {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8}, "xp_cvar": "xp"}</code></p></div></li>
-<li><div><h4>Set the reminder channel</h4><p><code>/ledger-setup channel setting:RP XP reminder channel</code>, and optionally a role to ping.</p></div></li>
+<li><div><h4>Install the <code>!ledgerxp</code> alias</h4><p>Paste the file <code>ledgerxp-alias.txt</code> from the Ledger's repo into the dice bot as a <strong>server</strong> alias: <code>!servalias ledgerxp</code> followed by the file's contents. It has to be a server alias so the Ledger can verify it.</p></div></li>
+<li><div><h4>Optional: change the multiplier, gold or XP variable</h4><p>Defaults: gold is 20% of the XP, multipliers ×1 at level 1, ×2 at 6, ×4 at 10, ×6 at 14, ×8 at 18, and XP is kept in the <code>xp</code> cvar. To change them: <code style="white-space:normal;overflow-wrap:anywhere">!svar ledgerxp_settings {"gold_percentage": 0.2, "level_multiplier": {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8}, "xp_cvar": "xp"}</code></p></div></li>
+<li><div><h4>Set the reminder channel</h4><p><code>/ledger-admin</code> → <strong>AP &amp; RP XP</strong> → <strong>RP XP reminder channel</strong>, and optionally <strong>RP XP reminder role</strong>.</p></div></li>
 </ol></div>
-<p>Each <code>!ledgerxp</code> result goes to your staff log as <strong>🎟️ RP XP applied</strong>. Anything that doesn't match an open claim (wrong code, wrong amount, used twice, or run from a personal copy of the alias) shows up as <strong>⚠️ RP XP needs a look</strong>, with a link to the Avrae message so staff can fix the character. Use <code>/ledger-xp-adjust</code> to correct a bank.</p>
+<p>Each <code>!ledgerxp</code> result goes to your staff log as <strong>🎟️ RP XP applied</strong>. Anything that doesn't match an open claim (wrong code, wrong amount, used twice, or run from a personal copy of the alias) shows up as <strong>⚠️ RP XP needs a look</strong>, with a link to the result so staff can fix the character. Use <code>/ledger-staff xp adjust</code> to correct a bank.</p>
 
 <h2 id="events">Events</h2>
 <p>Hosts post events, players sign up with a button, and the Ledger keeps the roster and pings the party before it starts.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Turn it on</h4><p><code>/ledger-setup events channel: add_host:</code> with your events channel and the role that can host. Run it again with <code>add_host</code> for more roles. Staff can always host.</p></div></li>
-<li><div><h4>Check permissions</h4><p><code>/ledger-setup check</code>. The Ledger needs <strong>Manage Roles</strong> to make each event's party role.</p></div></li>
-<li><div><h4>Optional: time zone</h4><p><code>/ledger-setup events timezone:</code> sets where hosts start. Each host can pick their own, and the Ledger remembers it.</p></div></li>
+<li><div><h4>Turn it on</h4><p><code>/ledger-admin</code> → <strong>Events</strong>. Set the <strong>Event channel</strong>, then add the roles that can host under <strong>Event host roles</strong>. Staff can always host.</p></div></li>
+<li><div><h4>Check permissions</h4><p>See the <strong>Overview</strong> page. The Ledger needs <strong>Manage Roles</strong> to make each event's party role.</p></div></li>
+<li><div><h4>Optional: time zone</h4><p><strong>Event time zone</strong> sets where hosts start. Each host can pick their own, and the Ledger remembers it.</p></div></li>
 </ol></div>
-<p>With no options, <code>/ledger-setup events</code> shows the current setup. <code>remove_host:</code> takes a role off, and <code>turn_off:True</code> removes the command and stops reminders. End open events first, so their roles are cleaned up.</p>
+<p>To stop events, open <strong>Event channel</strong> and click <strong>Turn off</strong>. That removes the command and stops reminders. End open events first, so their roles are cleaned up.</p>
 
 <h2 id="weather">Weather</h2>
 <p>Every night at midnight UTC the Ledger posts the day's weather: four 6-hour periods (night, morning, afternoon, evening) with a high and low in °F and °C. The weather follows the real calendar, so December is winter. Each server gets its own weather, worked out from the date, so it's the same every time anyone checks.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Make a weather channel</h4><p>A text channel players can read. Add it to your No-AP list with <code>/ledger-setup exclude-add</code>.</p></div></li>
-<li><div><h4>Connect it</h4><p><code>/ledger-setup channel setting:Weather channel</code>. <code>/weather</code> and <code>/ledger-weather</code> appear once it's set. If it's already past midnight UTC, today's post goes out within 5 minutes.</p></div></li>
-<li><div><h4>Pick your climate</h4><p><code>/ledger-setup option setting:Climate value:desert</code> (or any climate below).</p></div></li>
-<li><div><h4>Optional: the Avrae <code>!weather</code> alias</h4><p>Gives the same weather in Avrae, so your other aliases can use it (for example a fishing bonus in fog). Follow the steps at the top of <code>avrae/weather-alias.txt</code> in the Ledger's repo, and set the same climate in the <code>weather_settings</code> svar.</p></div></li>
+<li><div><h4>Make a weather channel</h4><p>A text channel players can read. Add it to your <strong>No-AP channels</strong>.</p></div></li>
+<li><div><h4>Connect it</h4><p><code>/ledger-admin</code> → <strong>Weather</strong> → <strong>Weather channel</strong>. <code>/weather</code> and <code>/ledger-staff weather</code> appear once it's set. If it's already past midnight UTC, today's post goes out within 5 minutes.</p></div></li>
+<li><div><h4>Pick your climate</h4><p><strong>Climate</strong> on the same page. Choose any climate below.</p></div></li>
+<li><div><h4>Optional: the <code>!weather</code> alias</h4><p>Gives the same weather in the dice bot, so your other aliases can use it (for example a fishing bonus in fog). Follow the steps at the top of <code>weather-alias.txt</code> in the Ledger's repo, and set the same climate in the <code>weather_settings</code> svar.</p></div></li>
 </ol></div>
 <div class="table-wrap"><table><thead><tr><th>Climate</th><th>Like</th><th>What to expect</th></tr></thead><tbody>
 <tr><td><code>temperate</code> (default)</td><td>Arkansas</td><td>Four seasons: snow, frost and ice storms in winter, thunderstorms in spring, hot and muggy summers.</td></tr>
@@ -189,58 +193,47 @@
 <tr><td><code>arctic</code></td><td>Greenland, the tundra</td><td>Frozen most of the year; blizzards and bitter cold are common.</td></tr>
 <tr><td><code>alpine</code></td><td>the Swiss Alps</td><td>Cold, fast-changing mountain weather with heavy snow and summer storms.</td></tr>
 </tbody></table></div>
-<p>Staff can force the weather for a story event with <code>/ledger-weather set</code>. If you use the <code>!weather</code> alias, the Ledger gives them a <code>!svar</code> command to run so Avrae matches. That needs a role that can use <code>!svar</code> (Manage Server or Avrae's Dragonspeaker role).</p>
+<p>Staff can force the weather for a story event with <code>/ledger-staff weather set</code>. If you use the <code>!weather</code> alias, the Ledger gives them a <code>!svar</code> command to run so the alias matches. That needs permission to use <code>!svar</code> (Manage Server works).</p>
 
 <h2>Tickets</h2>
 <p>Players open a ticket, the Ledger opens a private thread with them and pings staff, and when it's resolved the Ledger saves a transcript to your staff-only archive.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Make two channels</h4><p>A <strong>ticket channel</strong> (a text channel players can see but don't need to type in) and a <strong>ticket archive</strong> (a staff-only text channel or forum). Add the ticket channel to your No-AP list with <code>/ledger-setup exclude-add</code>.</p></div></li>
-<li><div><h4>Connect them</h4><p><code>/ledger-setup channel setting:Ticket channel</code> and <code>/ledger-setup channel setting:Ticket archive channel</code>. <code>/ticket</code> appears for players once both are set. Run <code>/ledger-setup check</code>: it warns you if the archive is visible to @everyone.</p></div></li>
-<li><div><h4>Optional: ticket types</h4><p>With no types, every ticket is <strong>General help</strong> and pings your Review ping role. Add your own with <code>/ledger-tickets type-add name: ping_role: emoji: description:</code>, for example <em>Help</em>, <em>Suggestion</em> and <em>Harassment report</em> (pinging only senior staff). Once you add one, General help goes away unless you add it back. <code>/ledger-tickets types</code> lists them; <code>type-remove</code> deletes one.</p></div></li>
-<li><div><h4>Optional: a ticket panel</h4><p><code>/ledger-tickets panel channel: text:</code> posts a card with one button per type. Post it again after changing types.</p></div></li>
+<li><div><h4>Make two channels</h4><p>A <strong>ticket channel</strong> (a text channel players can see but don't need to type in) and a <strong>ticket archive</strong> (a staff-only text channel or forum). Add the ticket channel to your <strong>No-AP channels</strong>.</p></div></li>
+<li><div><h4>Connect them</h4><p><code>/ledger-admin</code> → <strong>Scenes &amp; tickets</strong> → <strong>Ticket channel</strong> and <strong>Ticket archive channel</strong>. <code>/ticket</code> appears for players once both are set. Check the <strong>Overview</strong> page: it warns you if the archive is visible to @everyone.</p></div></li>
+<li><div><h4>Optional: ticket types</h4><p>With no types, every ticket is <strong>General help</strong> and pings your Review ping role. On the same page, <strong>Ticket types and panel</strong> → <strong>Add a type</strong> adds your own, for example <em>Help</em>, <em>Suggestion</em> and <em>Harassment report</em> (pinging only senior staff). Once you add one, General help goes away unless you add it back. Choose a type from the menu to change or remove it.</p></div></li>
+<li><div><h4>Optional: a ticket panel</h4><p><strong>Post a ticket panel</strong> posts a card with one button per type. Post it again after changing types.</p></div></li>
 </ol></div>
 <p>Staff with <strong>Manage Threads</strong> in the ticket channel can see every ticket. Anyone else only sees tickets they're added to or pinged in, so a type's ping role decides who's brought in.</p>
 
 <h2>Scenes</h2>
-<p><code>/scene</code> is on for every live server. Players join scenes in a channel or thread, and the Ledger DMs them when it's their turn and when a scene goes quiet. Change the timing with <code>/ledger-setup option setting:Scene turn reminder (hours)</code> and <code>Scene quiet reminder (days)</code>. Turns move with Tupper posts, so scenes work in any channel the Ledger can see, including No-AP channels.</p>
+<p><code>/scene</code> is on for every live server. Players join scenes in a channel or thread, and the Ledger DMs them when it's their turn and when a scene goes quiet. Change the timing on the <strong>Scenes &amp; tickets</strong> page. Turns move with Tupper posts, so scenes work in any channel the Ledger can see, including No-AP channels.</p>
 
 <h2>Keyword alerts</h2>
-<p><code>/alerts</code> is on for every live server. Players choose names or words, and the Ledger DMs them a link when someone says one. It works in every channel the Ledger can see, including No-AP channels, and only alerts a player about channels <strong>that player</strong> can see. The Ledger doesn't save message text. Turn it off with <code>/ledger-setup option setting:Keyword alerts value:off</code>.</p>
+<p>Alerts are on for every live server. Players choose names or words, and the Ledger DMs them a link when someone says one. It works in every channel the Ledger can see, including No-AP channels, and only alerts a player about channels <strong>that player</strong> can see. The Ledger doesn't save message text. Turn them off on the <strong>Community</strong> page.</p>
 
 <h2>Opt-in posts</h2>
-<p>An opt-in post gives a role to anyone who reacts to it, and takes the role back when they remove their reaction. Each server sets up its own.</p>
+<p>An opt-in post gives a role to anyone who reacts to it, and takes the role back when they remove their reaction. Each server sets up its own, in <code>/ledger-admin</code> → <strong>Community</strong> → <strong>Opt-in posts</strong>. The Ledger has to be on.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>New post</h4><p>Run <code>/ledger-optin post channel: role: text: emoji:</code>. The Ledger posts your text and adds the emoji. Leave <code>emoji</code> blank to accept <strong>any</strong> reaction. Use <code>\n</code> in the text for a new line.</p></div></li>
-<li><div><h4>Existing post</h4><p><code>/ledger-optin add message: role: emoji:</code> with the message's link (right-click → Copy Message Link). Run it again on the same message with a different emoji and role, for example 🔞 for NSFW and ⛔ for ERP.</p></div></li>
-<li><div><h4>Check or remove</h4><p><code>/ledger-optin list</code> shows every opt-in post. <code>/ledger-optin remove message: emoji:</code> stops one emoji, or every rule on the message if <code>emoji</code> is blank.</p></div></li>
+<li><div><h4>New post</h4><p><strong>Post a new message</strong>: pick the channel, then the role, then write the message and choose an emoji. The Ledger posts it and adds the emoji. Leave the emoji blank to accept <strong>any</strong> reaction.</p></div></li>
+<li><div><h4>Existing post</h4><p><strong>Use an existing message</strong>: pick the role, then paste the message's link (right-click → Copy Message Link). Do it again on the same message with a different emoji and role, for example 🔞 for NSFW and ⛔ for ERP.</p></div></li>
+<li><div><h4>Check or remove</h4><p>The page lists every opt-in rule. Choose one or more under <strong>Remove rules…</strong> to stop them.</p></div></li>
 </ol></div>
 <p>The Ledger needs <strong>Manage Roles</strong>, its role placed <strong>above</strong> the roles it gives, and <strong>Add Reactions</strong> in the channel. Roles with staff powers (Administrator, Manage Server, Manage Roles, Ban, Kick and similar) can't be used. Every opt-in and opt-out is recorded and posted to the staff log as <strong>📌 Opted in</strong> or <strong>📌 Opted out</strong>.</p>
 
 <h2>After you go live</h2>
-<h3>Let your staff use the staff commands</h3>
-<p>Discord shows the Ledger's staff slash commands to Administrators only at first. To give your staff roles access, go to <strong>Server Settings → Integrations → the Ledger</strong> and allow their roles on each staff command. Review buttons already work for anyone in your staff roles.</p>
+<h3>Let your staff use <code>/ledger-staff</code></h3>
+<p>Discord shows <code>/ledger-staff</code> to Administrators only at first. To give your staff roles access, go to <strong>Server Settings → Integrations → the Ledger</strong> and allow their roles on <code>/ledger-staff</code>. Review buttons already work for anyone in your staff roles.</p>
 
 <h3>Commands your server gets</h3>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead><tbody>
-<tr><td><code>/ledger-ap</code></td><td>Players</td><td>Today's AP, total AP, active days and words toward the next AP.</td></tr>
-<tr><td><code>/ledger-xp</code></td><td>Players</td><td><code>view</code> banked RP XP per character, <code>claim</code> it (then run the <code>!ledgerxp</code> command it gives), or <code>cancel</code> an unused claim.</td></tr>
-<tr><td><code>/ledger-tupper</code></td><td>Players</td><td>Register Tupperbox brackets so the Ledger can match posts. Needs an approved character.</td></tr>
-<tr><td><code>/ledger-character</code></td><td>Players</td><td>Submit, resubmit, list, slots, respec and retire characters.</td></tr>
-<tr><td><code>/birthday</code></td><td>Players</td><td>Only if the birthday channel is set.</td></tr>
-<tr><td><code>/quest</code></td><td>Players</td><td>Only if the quest feedback forum is set. Run inside a quest's post.</td></tr>
-<tr><td><code>/ledger-event</code></td><td>Everyone (posting: hosts and staff)</td><td>Events with signups, a waitlist and reminders. Appears once the event channel is set.</td></tr>
+<tr><td><code>/ledger</code></td><td>Players</td><td>A private panel: AP, characters, claiming RP XP, Tupper brackets, keyword alerts, birthday and help. Alerts and Birthday hide when they're off.</td></tr>
+<tr><td><code>/quest</code></td><td>Players</td><td><code>rate</code> leaves an anonymous review inside a quest's feedback post, once the quest feedback forum is set. Servers with solo expeditions also get <code>board</code> and <code>journal</code>.</td></tr>
+<tr><td><code>/ledger-event</code></td><td>Everyone (posting: hosts and staff)</td><td>Events with signups, a waitlist and reminders. Hosts can move an event and its thread to another channel. Appears once the event channel is set.</td></tr>
 <tr><td><code>/scene</code></td><td>Players</td><td>Join, leave, list and end RP scenes; turn and quiet reminders by DM. Staff can list and end any scene.</td></tr>
-<tr><td><code>/alerts</code></td><td>Players</td><td>Add, remove and list words to be DMed about.</td></tr>
 <tr><td><code>/weather</code></td><td>Players</td><td>Only if the weather channel is set. Today's or tomorrow's weather.</td></tr>
 <tr><td><code>/ticket</code></td><td>Players</td><td>Only if the ticket channels are set. Open, list and resolve tickets; staff can add people and see every open ticket.</td></tr>
-<tr><td><code>/ledger-review</code>, <code>/ledger-approve</code>, <code>/ledger-reject</code></td><td>Staff</td><td>Backups to the review thread's buttons.</td></tr>
-<tr><td><code>/ledger-adjust</code>, <code>/ledger-audit</code></td><td>Staff</td><td>Add or remove AP (−4 to +4, or credit words from a held post) with a reason, and see past fixes.</td></tr>
-<tr><td><code>/ledger-xp-adjust</code></td><td>Staff</td><td>Add or remove a character's banked RP XP with a reason.</td></tr>
-<tr><td><code>/ledger-weather</code></td><td>Staff</td><td>Force the weather for a story event, clear it, or check the climate and current weather.</td></tr>
-<tr><td><code>/ledger-slots</code></td><td>Staff</td><td>Grant or remove bonus character slots (−2 to +2).</td></tr>
-<tr><td><code>/ledger-tickets</code></td><td>Admins</td><td>Ticket types and the ticket panel.</td></tr>
-<tr><td><code>/ledger-optin</code></td><td>Admins</td><td>Opt-in posts that give a role for reacting (post, add, remove, list).</td></tr>
-<tr><td><code>/ledger-setup</code></td><td>Admins</td><td>Everything on this page.</td></tr>
+<tr><td><code>/ledger-staff</code></td><td>Staff</td><td><code>character</code>: review, approve, reject, slots. <code>ap</code>: adjust, history. <code>xp</code>: adjust. <code>weather</code>: set, clear, status (only if the weather channel is set). See the <a href="ledger-moderators.html">moderator guide</a>.</td></tr>
+<tr><td><code>/ledger-admin</code></td><td>Admins</td><td>Everything on this page.</td></tr>
 </tbody></table></div>
 <p>A command missing? Press <strong>Ctrl+R</strong> to refresh Discord. New commands can take a minute to appear.</p>
 
@@ -254,18 +247,18 @@
 </ul>
 
 <h2>Turning the Ledger off</h2>
-<p><code>/ledger-setup mode value:off</code> stops all tracking. Saved AP, characters and settings are kept, so you can turn it back on later.</p>
+<p><code>/ledger-admin</code> → <strong>Overview</strong> → <strong>Turn off</strong> stops all tracking. Every command except <code>/ledger-admin</code> disappears. Saved AP, characters and settings are kept, so you can turn it back on later.</p>
 
 <h2>Troubleshooting</h2>
 <div class="table-wrap"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody>
-<tr><td>No welcome message when the Ledger joined</td><td>It couldn't post in your system channel. Just run <code>/ledger-setup view</code>.</td></tr>
-<tr><td>"Can't switch to live. Set these first…"</td><td>Set the settings it names, then try again.</td></tr>
-<tr><td>⚠️ "channel no longer exists" or "missing role"</td><td>The channel or role was deleted. Set a new one, or <code>clear</code> it.</td></tr>
+<tr><td>No welcome message when the Ledger joined</td><td>It couldn't post in your system channel. Just run <code>/ledger-admin</code>.</td></tr>
+<tr><td><strong>Turn on</strong> is grayed out</td><td>Set what the Overview page lists as missing, then go back to it.</td></tr>
+<tr><td>⚠️ "channel no longer exists" or "missing role"</td><td>The channel or role was deleted. Open that setting and pick a new one, or clear it.</td></tr>
 <tr><td>⚠️ "Ledger needs View Channel…"</td><td>Give the Ledger's role that permission in that channel.</td></tr>
 <tr><td>Players write but get no AP</td><td>Check Manage Webhooks, that the channel isn't on the No-AP list, and that the player has an approved character. Held posts show in the staff log.</td></tr>
-<tr><td>OOC chat is earning AP</td><td>Add that channel or its category with <code>exclude-add</code>.</td></tr>
+<tr><td>OOC chat is earning AP</td><td>Add that channel or its category to <strong>No-AP channels</strong>.</td></tr>
 <tr><td>"Approved, but the Ledger couldn't change roles"</td><td>The approval still counts. Move the Ledger's role above Applicant and Adventurer, and swap the player's roles by hand this time.</td></tr>
-<tr><td>Review threads don't open, or staff aren't pinged</td><td>Run <code>/ledger-setup check</code>. It names the missing permission in the review channel.</td></tr>
+<tr><td>Review threads don't open, or staff aren't pinged</td><td>See the Overview page in <code>/ledger-admin</code>. It names the missing permission in the review channel.</td></tr>
 <tr><td>Anything else</td><td>Note the command, the time and the exact message, and contact Kettle.</td></tr>
 </tbody></table></div>
 <nav class="pager" aria-label="Next and previous pages"><a href="ledger-moderators.html">← Moderator guide</a><span></span></nav></main>

@@ -1,28 +1,40 @@
 <!-- {"title": "The Ledger: player guide", "lede": "Everything the Wickhaven Ledger bot does for you: characters, AP, RP XP, events, scenes, keyword alerts, tickets, opt-ins, birthdays and solo quests."} -->
 <div class="callout"><strong>Good to know:</strong> almost every Ledger reply is <strong>private</strong> ("Only you can see this"). If you need staff help, send them a screenshot of the reply. A slash command missing? Press <strong>Ctrl+R</strong> to refresh Discord.</div>
 
+<h2>Start here: <code>/ledger</code></h2>
+<p>Type <code>/ledger</code> anywhere. A private panel opens with today's AP, your total AP, words toward your next AP, any held AP, your character slots, your banked RP XP and the scenes waiting on you. The buttons do the rest:</p>
+<div class="table-wrap"><table><thead><tr><th>Button</th><th>What it's for</th></tr></thead><tbody>
+<tr><td><strong>Characters</strong></td><td>See, submit, fix, respec or retire your characters.</td></tr>
+<tr><td><strong>Claim XP</strong></td><td>Turn banked RP XP into real XP, or cancel a claim.</td></tr>
+<tr><td><strong>Tuppers</strong></td><td>Register your Tupper brackets so your posts count.</td></tr>
+<tr><td><strong>Alerts</strong></td><td>Get a DM when someone says a word you chose. Hidden if your server turned alerts off.</td></tr>
+<tr><td><strong>Birthday</strong></td><td>Save your birthday for a shout-out. Hidden if your server doesn't do birthdays.</td></tr>
+<tr><td><strong>Help</strong></td><td>Quick answers, and a link to this wiki.</td></tr>
+</tbody></table></div>
+
 <h2>Your characters</h2>
 <div class="card"><ol class="steps">
-<li><div><h4>Submit</h4><p><code>/ledger-character submit name: sheet: stats: set:</code> with your D&amp;D Beyond link, the link to your stat roll, and which set (1, 2 or 3) you're using. The Ledger opens a <strong>private review thread</strong> that only you and staff can see, and pings staff.</p></div></li>
-<li><div><h4>Fix and resubmit</h4><p>If staff ask for changes you get a DM. Fix the sheet, then press <strong>Resubmit Changes</strong> in your thread or run <code>/ledger-character resubmit name:</code>. Changed a link or your stat set? Run <code>submit</code> again with the same name.</p></div></li>
+<li><div><h4>Submit</h4><p><code>/ledger</code> → <strong>Characters</strong> → <strong>Submit a character</strong>. Fill in the name, your D&amp;D Beyond link, the link to your stat roll, and which set (1, 2 or 3) you're using. The Ledger opens a <strong>private review thread</strong> that only you and staff can see, and pings staff.</p></div></li>
+<li><div><h4>Fix and resubmit</h4><p>If staff ask for changes you get a DM. Fix the sheet, then press <strong>Resubmit Changes</strong> in your thread, or choose the character under <strong>Characters</strong> and click <strong>Resubmit</strong>. Changed a link or your stat set? Click <strong>Submit a character</strong> again and use the same name.</p></div></li>
 <li><div><h4>Approved</h4><p>You get the Adventurer role and can start earning AP and RP XP.</p></div></li>
 </ol></div>
-<div class="table-wrap"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
-<tr><td><code>/ledger-character list</code></td><td>Your characters and where each one stands.</td></tr>
-<tr><td><code>/ledger-character slots</code></td><td>Your character slots and what you still need for the next one.</td></tr>
-<tr><td><code>/ledger-character respec name: changes:</code></td><td>Ask staff to change an approved character. Update D&amp;D Beyond and run <code>!update</code> only after it's approved.</td></tr>
-<tr><td><code>/ledger-character retire name: fate: confirm:True</code></td><td>Retire a character (14 days after approval) or mark them deceased (any time). Frees the slot right away.</td></tr>
-<tr><td><code>/ledger-character publish name:</code></td><td>Repost or repair your review post if it went missing.</td></tr>
+<p>To change a character, open <strong>Characters</strong> and choose it from the menu:</p>
+<div class="table-wrap"><table><thead><tr><th>Button</th><th>What it does</th></tr></thead><tbody>
+<tr><td><strong>Publish</strong></td><td>Reposts or repairs your review post if it went missing.</td></tr>
+<tr><td><strong>Resubmit</strong></td><td>Sends it back to staff after they asked for changes.</td></tr>
+<tr><td><strong>Respec</strong></td><td>Asks staff to change an approved character. Update D&amp;D Beyond and run <code>!update</code> only after it's approved.</td></tr>
+<tr><td><strong>Retire</strong></td><td>Choose <strong>Retired</strong> (14 days after approval) or <strong>Deceased</strong> (any time), add a note if you like, and type <code>RETIRE</code> to confirm. Frees the slot right away.</td></tr>
 </tbody></table></div>
+<p>Your slots, and what you still need for the next one, show on the same page.</p>
 <p><strong>Slots:</strong> everyone starts with <strong>2</strong>. The 3rd needs 30 days since your first approval, 60 AP and 20 active days. The 4th needs 60 days, 120 AP and 40 active days. You need all three numbers.</p>
 
 <h2>Register your Tupper</h2>
-<p>The Ledger matches your Tupperbox posts to you. Register each Tupper's brackets once your first character is approved:</p>
+<p>The Ledger matches your Tupper posts to you. Register each Tupper's brackets once your first character is approved:</p>
 <ul>
-<li><code>/ledger-tupper register name: prefix: suffix:</code>, with the brackets exactly as they are in Tupperbox (for example <code>L:</code>).</li>
-<li><code>/ledger-tupper list</code> and <code>/ledger-tupper remove name:</code>.</li>
+<li><code>/ledger</code> → <strong>Tuppers</strong> → <strong>Register brackets</strong>. Type the brackets exactly as you set them up for your Tupper (for example <code>L:</code>).</li>
+<li>The same page lists your registrations. Pick one from the menu to remove it.</li>
 </ul>
-<p>Registering doesn't change Tupperbox or approve anything. It only helps the Ledger match your posts.</p>
+<p>Registering doesn't change your Tupper or approve anything. It only helps the Ledger match your posts.</p>
 
 <h2>AP (activity points)</h2>
 <ul>
@@ -32,14 +44,14 @@
 <li><strong>Cap:</strong> 4 AP a day, resetting at <strong>midnight UTC</strong>. Words written after the cap don't count.</li>
 <li><strong>Doesn't count:</strong> OOC and help channels, posts from your own account instead of a Tupper, quotes (<code>&gt;</code>), commands, code blocks and links.</li>
 </ul>
-<p><code>/ledger-ap</code> shows today's AP, your total, active days and words toward your next AP. AP unlocks character slots.</p>
+<p><code>/ledger</code> shows today's AP, your total, active days and words toward your next AP. AP unlocks character slots.</p>
 
 <h2>RP XP</h2>
 <p>The same Tupper posts also bank <strong>RP XP</strong> for the character you posted as: 0.08 XP per word plus 1.5 per post, so a 300-word post is worth 25.5 XP. RP XP has its own daily cap (1,000) and doesn't use up AP.</p>
 <div class="card"><ol class="steps">
-<li><div><h4>Check your bank</h4><p><code>/ledger-xp view</code> shows each character's banked XP. ✅ means it's ready to claim (100 XP or more).</p></div></li>
-<li><div><h4>Claim it</h4><p><code>/ledger-xp claim</code> (pick the character if you have more than one). You get a command like <code>!ledgerxp 215 K7QF2</code>.</p></div></li>
-<li><div><h4>Apply it in Avrae</h4><p>Make that character active in Avrae and run the command. Avrae multiplies the XP by your level tier and adds gold worth 20% of it. The Ledger replies <strong>✅ Claim confirmed</strong>.</p></div></li>
+<li><div><h4>Check your bank</h4><p><code>/ledger</code> → <strong>Claim XP</strong> shows each character's banked XP. ✅ means it's ready to claim (100 XP or more).</p></div></li>
+<li><div><h4>Claim it</h4><p>Choose the character from the menu. You get a command like <code>!ledgerxp 215 K7QF2</code>.</p></div></li>
+<li><div><h4>Apply it</h4><p>Make that character active in the dice bot and run the command. It multiplies the XP by your level tier and adds gold worth 20% of it. The Ledger replies <strong>✅ Claim confirmed</strong>.</p></div></li>
 </ol></div>
 <div class="table-wrap"><table><thead><tr><th>Level</th><th>Multiplier</th><th>A 300-word post</th></tr></thead><tbody>
 <tr><td>1–5</td><td>×1</td><td>25.5 XP</td></tr>
@@ -49,9 +61,9 @@
 <tr><td>18–20</td><td>×8</td><td>204 XP</td></tr>
 </tbody></table></div>
 <ul>
-<li>Claimed for the wrong character? <code>/ledger-xp cancel code:</code> puts it back in the bank, as long as you haven't run <code>!ledgerxp</code> yet.</li>
+<li>Claimed for the wrong character? Choose it under <strong>Cancel an open claim</strong> on the same page. That puts it back in the bank, as long as you haven't run <code>!ledgerxp</code> yet.</li>
 <li>Each claim code works <strong>once</strong>. Only use the command the Ledger gives you; made-up amounts or codes are flagged to staff.</li>
-<li>When you have enough XP to level, Avrae tells you. Level up on D&amp;D Beyond, then run <code>!update</code>.</li>
+<li>When you have enough XP to level, the command's result tells you. Level up on D&amp;D Beyond, then run <code>!update</code>.</li>
 <li>A reminder to claim posts every Sunday.</li>
 </ul>
 
@@ -90,12 +102,21 @@
 <li><div><h4>End it</h4><p>When the quest is over, run <code>/ledger-event end</code>. The party role stays until you do.</p></div></li>
 </ol></div>
 <p><code>/ledger-event add</code> and <code>remove</code> change the party by hand, even after the start. To change the picture or reminder, use <code>/ledger-event edit</code>.</p>
+<h3 id="move-event">Moving an event to another channel</h3>
+<p>Posted it in the wrong place? <code>/ledger-event move event: channel:</code> moves the event <strong>and its whole thread</strong>. Signups, the waitlist, the party role and the reminder all stay as they were.</p>
+<ul>
+<li>Discord can't move a thread, so the Ledger <strong>copies</strong> it: every message, oldest first, with each person's name and picture. The copies show today's time, ping no one and don't earn AP or XP a second time.</li>
+<li>A long thread can take a while. If it takes more than about 15 minutes, the Ledger tells you in the new thread when it's done.</li>
+<li>The old post links to the new one, and the old thread is locked so nobody posts there by mistake.</li>
+<li>At the end, choose <strong>Delete originals</strong> or <strong>Keep originals</strong>. If you don't choose, they're kept. Deleting them doesn't take away any AP or XP.</li>
+<li>If something couldn't be copied (a file that's too big, for example), the Ledger names it and keeps the originals.</li>
+</ul>
 
 <h2>Keyword alerts</h2>
 <p>Want to know when someone mentions your character? Give the Ledger a name or word, and it DMs you a link whenever someone says it in this server.</p>
 <ul>
-<li><code>/alerts add word:</code> starts watching for a name, word or short phrase (up to 25 per server). Your first one sends a test DM.</li>
-<li><code>/alerts list</code> shows your words, and <code>/alerts remove word:</code> stops one.</li>
+<li><code>/ledger</code> → <strong>Alerts</strong> → <strong>Add a word</strong> starts watching for a name, word or short phrase (up to 25 per server). Your first one sends a test DM.</li>
+<li>The same page shows your words. Pick one from the menu to stop it.</li>
 <li><strong>Capitals have to match.</strong> <em>Aura</em> alerts you for "Aura", but not for "aura" or "AURA". Add each spelling you want.</li>
 <li><strong>Whole words only.</strong> <em>Aura</em> matches "Aura's cloak" but not "Auras". To catch both a full name and a first name, just add the first name.</li>
 <li>Tupper posts and normal messages count. Your own posts, bot replies and edits don't.</li>
@@ -117,24 +138,25 @@
 
 <h2>Solo quests</h2>
 <ul>
-<li><code>/ledger-quests</code> lists the quests, their <code>!depart</code> codes and whether they're open to you.</li>
+<li><code>/quest board</code> lists the quests, their <code>!depart</code> codes and whether they're open to you.</li>
 <li><code>!depart &lt;code&gt;</code> in the solo expeditions channel starts one. See <a href="solo-expeditions.html">Solo expeditions</a> for the full walkthrough.</li>
-<li><code>/ledger-journal</code> shows a character's visits and discoveries.</li>
-<li><code>/quest stars:</code> inside a quest's feedback post leaves an anonymous review.</li>
+<li><code>/quest journal</code> shows a character's visits and discoveries.</li>
+<li><code>/quest rate stars:</code> inside a quest's feedback post leaves an anonymous review.</li>
 </ul>
 
 <h2>Weather</h2>
 <p>The day's weather posts in the weather channel at midnight UTC. <code>/weather</code> shows today's weather (with the current period marked), and <code>/weather day:Tomorrow</code> shows tomorrow's. Times are UTC, and the weather changes every 6 hours.</p>
 
 <h2>Birthdays</h2>
-<p><code>/birthday set month: day:</code> saves your birthday (no year). On the day you get a shout-out and the Birthday role. <code>/birthday view</code> and <code>/birthday remove</code> to check or delete it.</p>
+<p><code>/ledger</code> → <strong>Birthday</strong> → <strong>Set birthday</strong> saves your birthday (no year). On the day you get a shout-out and the Birthday role. Change or remove it on the same page.</p>
 
 <h2>Something wrong?</h2>
 <div class="table-wrap"><table><thead><tr><th>Problem</th><th>Try this</th></tr></thead><tbody>
-<tr><td>I wrote but got no AP or XP</td><td>Check <code>/ledger-ap</code> and <code>/ledger-xp view</code>. Was it a Tupper post in an in-character channel? Is your character approved? Have you hit today's cap?</td></tr>
+<tr><td>I wrote but got no AP or XP</td><td>Check <code>/ledger</code>. Was it a Tupper post in an in-character channel? Is your character approved? Have you hit today's cap?</td></tr>
 <tr><td>My claim command didn't confirm</td><td>Make sure you ran the exact command the Ledger gave you, with the right character active. Then send staff a screenshot.</td></tr>
 <tr><td>I reacted but didn't get the role</td><td>Remove the reaction and add it again. Still nothing? Tell staff which post.</td></tr>
 <tr><td>I didn't get a scene reminder</td><td>Run <code>/scene list</code>: are you in the scene, and is it your turn? Check your Discord privacy settings allow DMs from server members, and that you haven't turned reminders off.</td></tr>
-<tr><td>I'm not getting keyword alerts</td><td>Run <code>/alerts list</code> and check the capitals. Check your Discord privacy settings allow DMs from server members. Then remove a word and add it again: the Ledger tells you if it still can't DM you.</td></tr>
+<tr><td>I'm not getting keyword alerts</td><td>Open <code>/ledger</code> → <strong>Alerts</strong> and check the capitals. Check your Discord privacy settings allow DMs from server members. Then remove a word and add it again: the Ledger tells you if it still can't DM you.</td></tr>
+<tr><td>An old command is gone</td><td>Most player commands moved into <code>/ledger</code>. Quest commands are under <code>/quest</code>.</td></tr>
 <tr><td>I can't see my review thread</td><td>Only you and staff can. Check you're on the right account, or ask staff to @mention you in it.</td></tr>
 </tbody></table></div>

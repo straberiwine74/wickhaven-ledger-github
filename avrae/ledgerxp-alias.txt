@@ -1,6 +1,6 @@
 embed <drac2>
 # !ledgerxp <amount> <claim code>
-# Applies an RP XP claim from the Wickhaven Ledger (/ledger-xp claim) to your active character:
+# Applies an RP XP claim from the Wickhaven Ledger (/ledger, then Claim XP) to your active character:
 # base XP x the level multiplier, plus gold. Install as a SERVER alias so the Ledger can verify it:
 #   !servalias ledgerxp <this whole file>
 # Optional server settings (defaults match Alluria):
@@ -8,7 +8,7 @@ embed <drac2>
 a = &ARGS&
 digits = "0123456789"
 okchars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-usage = "Run `/ledger-xp claim` first. It gives you the exact command, like `!ledgerxp 215 K7QF2`."
+usage = "Run `/ledger` and choose Claim XP first. It gives you the exact command, like `!ledgerxp 215 K7QF2`."
 if len(a) != 2 or not a[0] or not all([x in digits for x in a[0]]):
     err(usage)
 base = int(a[0])

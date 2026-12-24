@@ -34,7 +34,7 @@ export function reviewPayload(c,roleId,note='',{welcome=false}={}){
     {name:'Starting resources',value:c.resources==='gold'?'Gold (older submission)':'Starting equipment'},
     {name:'✅ Check before approving',value:'Level 3 • 2024 rules • legacy only where no 2024 option exists • official WotC only • starting equipment, not gold • one Uncommon magic item. Check sheet ownership, the chosen stat-set reaction, equipment and magic item by hand.'}];
   if(note)fields.push({name:c.status==='rejected'?'✏️ Changes requested by staff':'Staff review note',value:note});
-  if(c.status==='rejected')fields.push({name:'Player next step',value:'Update your character, then click **Resubmit Changes**. The review returns to Pending and Moderators are alerted. If your links or options changed, use `/ledger-character submit` again.'});
+  if(c.status==='rejected')fields.push({name:'Player next step',value:'Update your character, then click **Resubmit Changes**. The review returns to Pending and Moderators are alerted. If your links or options changed, open `/ledger` → **Characters** → **Submit a character** and use the same name.'});
   // Keep "Review <key> • Revision <n>" at the end of the footer: post lookup depends on it.
   const embed=card({title:`🧙 Character review: ${c.name}`,description:`**Status: ${status}**\nPlayer: <@${c.player_id}>`,tone:{pending:'pending',approved:'success',rejected:'warning',retired:'neutral'}[c.status],fields,footer:`Review ${key} • Revision ${c.revision}`});
   const row=new ActionRowBuilder().addComponents(

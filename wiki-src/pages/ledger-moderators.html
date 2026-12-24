@@ -1,10 +1,19 @@
 <!-- {"title": "The Ledger: moderator guide", "lede": "For staff: how the Wickhaven Ledger works, what “working” looks like, and how to fix things for players."} -->
-<div class="callout"><strong>Who this is for:</strong> anyone in a Ledger <strong>staff role</strong>, plus Administrators. Staff buttons work right away. If a staff slash command is missing for you, an admin turns it on in <strong>Server Settings → Integrations → the Ledger</strong>.</div>
+<div class="callout"><strong>Who this is for:</strong> anyone in a Ledger <strong>staff role</strong>, plus Administrators. Staff buttons work right away. All staff commands are in one: <code>/ledger-staff</code>. If you can't see it, an admin gives your role access in <strong>Server Settings → Integrations → the Ledger</strong>.</div>
+
+<h2>Your commands</h2>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>/ledger-staff character</code></td><td><code>review</code>, <code>approve</code> or <code>reject</code> a submission, or change bonus <code>slots</code>.</td></tr>
+<tr><td><code>/ledger-staff ap</code></td><td><code>adjust</code> a player's AP, or see the <code>history</code> of fixes.</td></tr>
+<tr><td><code>/ledger-staff xp adjust</code></td><td>Correct a character's banked RP XP.</td></tr>
+<tr><td><code>/ledger-staff weather</code></td><td><code>set</code>, <code>clear</code> or check the <code>status</code> of the weather. Only where weather is on.</td></tr>
+</tbody></table></div>
+<p>You can also use <code>/ticket</code>, <code>/scene</code> and <code>/ledger-event</code> on anyone's tickets, scenes and events, and <code>/quest journal player:</code> to read a player's journal.</p>
 
 <h2>Golden rules</h2>
 <ul>
 <li>Almost every Ledger reply is <strong>private</strong>. Ask players for a screenshot of what they saw.</li>
-<li>The Ledger never edits D&amp;D Beyond. RP XP and gold go into Avrae only when the player runs <code>!ledgerxp</code>.</li>
+<li>The Ledger never edits D&amp;D Beyond. RP XP and gold go onto a character only when the player runs <code>!ledgerxp</code>.</li>
 <li>If the Ledger says something failed, nothing was saved unless the message says otherwise.</li>
 <li>Every staff fix needs a reason. Your name and the reason are saved.</li>
 </ul>
@@ -31,48 +40,48 @@
 <li><div><h4>Approve</h4><p>Press <strong>Approve</strong>, add a note, type <code>APPROVE</code>. The thread becomes <strong>Approved</strong> and the player gets Adventurer (and loses Applicant). If it says it couldn't change roles, the approval still counts: swap the roles by hand and tell an admin.</p></div></li>
 <li><div><h4>Or request changes</h4><p>Press <strong>Request Changes</strong> and say what to fix. The player gets a DM and a <strong>Resubmit Changes</strong> button. Works on approved characters too, which frees their slot until re-approved.</p></div></li>
 </ol></div>
-<p>Backup commands: <code>/ledger-review player: name:</code>, <code>/ledger-approve player: name: verified:True note:</code>, <code>/ledger-reject player: name: reason:</code>.</p>
-<p><strong>Respecs</strong> (<code>/ledger-character respec</code>) open a <strong>"Name · Respec · Pending"</strong> thread with the same Approve and Request Changes buttons. The player updates their sheet only after approval.</p>
+<p>Backup commands: <code style="white-space:normal">/ledger-staff character review player: name:</code>, <code style="white-space:normal">/ledger-staff character approve player: name: verified:True note:</code>, <code style="white-space:normal">/ledger-staff character reject player: name: reason:</code>.</p>
+<p><strong>Respecs</strong> (<code>/ledger</code> → Characters → Respec) open a <strong>"Name · Respec · Pending"</strong> thread with the same Approve and Request Changes buttons. The player updates their sheet only after approval.</p>
 <p><strong>Retirements:</strong> "retired" is allowed 14 days after approval, "deceased" any time. The slot frees right away. Bringing a character back is an admin decision.</p>
 
 <h2>Character slots</h2>
-<p>Players start with 2. The 3rd needs 30 days, 60 AP and 20 active days; the 4th needs 60 days, 120 AP and 40 active days. "No available character slot" on Approve means the player is full. To grant or remove bonus slots: <code>/ledger-slots player: change: reason:</code> (−2 to +2).</p>
+<p>Players start with 2. The 3rd needs 30 days, 60 AP and 20 active days; the 4th needs 60 days, 120 AP and 40 active days. "No available character slot" on Approve means the player is full. To grant or remove bonus slots: <code style="white-space:normal">/ledger-staff character slots player: change: reason:</code> (−2 to +2).</p>
 
 <h2>AP</h2>
 <p>Writing (1 AP per 300 Tupper words), first-time quest milestones and one gathering AP a day, capped at <strong>4 AP a day</strong>, resetting at <strong>midnight UTC</strong>. Only players with an approved character earn it.</p>
 <h3>Held posts</h3>
-<p>Reasons you'll see: <strong>ambiguous</strong> (two Tuppers at once), <strong>original-missing / deletion-missing</strong> (Tupperbox didn't clean up normally), <strong>already-matched</strong> (already credited). A webhook or permission note means the Ledger can't verify Tupperbox in that channel: tell an admin (it needs Manage Webhooks).</p>
+<p>Reasons you'll see: <strong>ambiguous</strong> (two Tuppers at once), <strong>original-missing / deletion-missing</strong> (the Tupper bot didn't clean up normally), <strong>already-matched</strong> (already credited). A webhook or permission note means the Ledger can't verify Tupper posts in that channel: tell an admin (it needs Manage Webhooks).</p>
 <h3>Fixing AP</h3>
 <ul>
-<li><code>/ledger-adjust player: words: reason:</code> credits a held post's words toward today, exactly like writing.</li>
-<li><code>/ledger-adjust player: change: reason: day:</code> adds or removes −4 to +4 AP on a day (default today).</li>
-<li><code>/ledger-audit player:</code> shows recent fixes.</li>
+<li><code style="white-space:normal">/ledger-staff ap adjust player: words: reason:</code> credits a held post's words toward today, exactly like writing.</li>
+<li><code style="white-space:normal">/ledger-staff ap adjust player: change: reason: day:</code> adds or removes −4 to +4 AP on a day (default today).</li>
+<li><code style="white-space:normal">/ledger-staff ap history player:</code> shows recent fixes.</li>
 </ul>
-<p>Held posts don't bank RP XP either. If you credit one, also add its XP with <code>/ledger-xp-adjust</code> (about 0.08 × words + 1.5).</p>
+<p>Held posts don't bank RP XP either. If you credit one, also add its XP with <code>/ledger-staff xp adjust</code> (about 0.08 × words + 1.5).</p>
 
 <h2>RP XP</h2>
-<p>Each counted Tupper post banks base XP for the Tupper character it was posted as. Players claim with <code>/ledger-xp claim</code>, then run the <code>!ledgerxp</code> command it gives them. Avrae applies the level multiplier and the gold, and the Ledger checks Avrae's signed result before closing the claim.</p>
+<p>Each counted Tupper post banks base XP for the Tupper character it was posted as. Players claim under <code>/ledger</code> → <strong>Claim XP</strong>, then run the <code>!ledgerxp</code> command it gives them. That command applies the level multiplier and the gold, and the Ledger checks its signed result before closing the claim.</p>
 <h3>RP XP problems</h3>
-<p>A <strong>⚠️ RP XP needs a look</strong> card means Avrae probably <em>already added</em> the XP and gold. Open the Avrae result from the card and fix the character if needed (<code>!cvar xp</code>, <code>!coins</code>).</p>
+<p>A <strong>⚠️ RP XP needs a look</strong> card means the XP and gold were probably <em>already added</em>. Open the result from the card and fix the character if needed (<code>!cvar xp</code>, <code>!coins</code>).</p>
 <div class="table-wrap"><table><thead><tr><th>Reason</th><th>What happened</th></tr></thead><tbody>
 <tr><td>No claim with that code</td><td>They typed a made-up code. Remove the XP and gold it added.</td></tr>
 <tr><td>Belongs to a different player</td><td>Someone ran another player's command. Remove it from the wrong character.</td></tr>
 <tr><td>Already applied once</td><td>A reused code. The alias normally blocks this; remove the extra XP.</td></tr>
-<tr><td>Was cancelled</td><td>They cancelled the claim, then ran it anyway. The XP is in both places: take it out of the bank with <code>/ledger-xp-adjust</code>, or out of Avrae.</td></tr>
+<tr><td>Was cancelled</td><td>They cancelled the claim, then ran it anyway. The XP is in both places: take it out of the bank with <code>/ledger-staff xp adjust</code>, or off the character.</td></tr>
 <tr><td>XP doesn't match the claim</td><td>Edited amount. Correct the character.</td></tr>
 <tr><td>Couldn't confirm it came from the server's alias</td><td>A personal copy of the alias. Nothing was closed; correct the character.</td></tr>
 </tbody></table></div>
-<p><code>/ledger-xp-adjust player: character: change: reason:</code> adds or removes banked base XP. Use the exact Tupper name the XP is banked under.</p>
+<p><code style="white-space:normal">/ledger-staff xp adjust player: character: change: reason:</code> adds or removes banked base XP. Use the exact Tupper name the XP is banked under.</p>
 
 <h2>Opt-in roles</h2>
-<p>Players react to an opt-in post to get its role and remove the reaction to lose it. Every change is saved and posted as <strong>📌 Opted in / out</strong>. Admins set the posts up with <code>/ledger-optin</code> (see <a href="ledger-setup.html">Ledger setup</a>). Removing a rule doesn't take roles away from people who already have them.</p>
+<p>Players react to an opt-in post to get its role and remove the reaction to lose it. Every change is saved and posted as <strong>📌 Opted in / out</strong>. Admins set the posts up in <code>/ledger-admin</code>, on the Community page (see <a href="ledger-setup.html">Admin setup</a>). Removing a rule doesn't take roles away from people who already have them.</p>
 
 <h2>Tickets</h2>
 <p>Players open tickets with <code>/ticket open</code> or the ticket panel. Each ticket is a private thread in the ticket channel: the player, anyone pinged, and staff with Manage Threads can see it. The staff log shows <strong>🎫 Ticket #N opened</strong> with a link.</p>
 <ul>
 <li><strong>Talk in the thread.</strong> Need someone else in? <code>/ticket add member:</code> inside the thread.</li>
 <li><strong>Resolve</strong> with the button or <code>/ticket resolve note:</code>. The note goes to the player by DM and into the archive. The Ledger saves a transcript (a <code>.txt</code> of every message) and a summary card to the staff-only archive channel, then locks the thread (or deletes it, if your server chose that). The staff log shows <strong>🗄️ Ticket #N resolved</strong> with a link to the archived copy.</li>
-<li>If the archive can't be saved, the ticket <strong>stays open</strong> and nothing is locked. Tell an admin to run <code>/ledger-setup check</code>.</li>
+<li>If the archive can't be saved, the ticket <strong>stays open</strong> and nothing is locked. Tell an admin to check the Overview page in <code>/ledger-admin</code>.</li>
 <li><code>/ticket list</code> shows every open ticket. A ticket thread deleted by hand is closed without a transcript and logged as a warning.</li>
 <li>Reports about harassment can hold private information. Keep transcripts in the archive; don't repost them in public channels.</li>
 </ul>
@@ -85,42 +94,43 @@
 <ul>
 <li>Each open event has its own <strong>📅 role</strong>. Don't delete it by hand: <code>/ledger-event end</code> removes it. A few old 📅 roles piling up means hosts forgot to end their events (<code>/ledger-event list</code>).</li>
 <li>The staff log keeps the final roster: <strong>🏁 Event ended</strong> or <strong>🚫 Event cancelled</strong>. Deleting an event's post by hand cancels it.</li>
+<li><strong>Wrong channel?</strong> <code>/ledger-event move event: channel:</code> moves the event and copies its whole thread. The staff log shows <strong>📦 Event moved</strong>, and names anything that couldn't be copied. See <a href="the-ledger.html#move-event">Moving an event</a>. Don't delete the old post before the Ledger says the move is finished.</li>
 <li><strong>⚠️ Event role not changed</strong> means the signup is saved but the role isn't right. Tell an admin to check Manage Roles.</li>
 </ul>
 
 <h2>Keyword alerts</h2>
-<p>Players use <code>/alerts</code> to get a DM when someone says a name or word they chose. Capitals have to match, and only whole words count. Alerts only come from channels that player can already see, so staff channels, tickets and review threads stay private. Lists are private: staff can't see another player's words. An admin can turn alerts off for the whole server.</p>
+<p>Players use <code>/ledger</code> → <strong>Alerts</strong> to get a DM when someone says a name or word they chose. Capitals have to match, and only whole words count. Alerts only come from channels that player can already see, so staff channels, tickets and review threads stay private. Lists are private: staff can't see another player's words. An admin can turn alerts off for the whole server.</p>
 
 <h2>Welcome and goodbye messages</h2>
-<p>If your admins turned them on, the Ledger posts a message when someone joins and another when someone leaves (including anyone kicked or banned). Admins change the wording with <code>/ledger-setup welcome</code> and <code>/ledger-setup goodbye</code>. If one can't post, your staff log says so.</p>
+<p>If your admins turned them on, the Ledger posts a message when someone joins and another when someone leaves (including anyone kicked or banned). Admins change the wording in <code>/ledger-admin</code>, on the Welcome &amp; goodbye page. If one can't post, your staff log says so.</p>
 
 <h2>Weather</h2>
 <p>The Ledger posts the day's weather at midnight UTC. To change it for a story event (a storm rolling in during a plot, say):</p>
 <ul>
-<li><code>/ledger-weather set type: hours: reason:</code> forces that weather starting with the current 6-hour period. <code>hours</code> rounds up to whole 6-hour periods (default 6, up to 168). Today's post is edited to match, and the staff log records who set it and why.</li>
-<li>If your server uses Avrae's <code>!weather</code>, the reply gives you an <code>!svar weather_override</code> command. <strong>Run it</strong>, or Avrae keeps showing the normal weather. You need permission to use <code>!svar</code>.</li>
-<li><code>/ledger-weather clear</code> ends it early (and gives you the <code>!svar</code> command that clears Avrae's copy). <code>/ledger-weather status</code> shows the climate, today's weather and anything forced.</li>
+<li><code style="white-space:normal">/ledger-staff weather set type: hours: reason:</code> forces that weather starting with the current 6-hour period. <code>hours</code> rounds up to whole 6-hour periods (default 6, up to 168). Today's post is edited to match, and the staff log records who set it and why.</li>
+<li>If your server uses the <code>!weather</code> alias, the reply gives you an <code>!svar weather_override</code> command. <strong>Run it</strong>, or <code>!weather</code> keeps showing the normal weather. You need permission to use <code>!svar</code>.</li>
+<li><code>/ledger-staff weather clear</code> ends it early (and gives you the <code>!svar</code> command that clears the alias's copy). <code>/ledger-staff weather status</code> shows the climate, today's weather and anything forced.</li>
 <li>Setting a new forced weather replaces the old one. A weather that never happens in your climate (snow in a desert) still works; the Ledger just points it out.</li>
 </ul>
 
 <h2>Quests, feedback and birthdays</h2>
 <ul>
-<li><strong>Solo quests:</strong> "Departure stopped" messages (needs an approved character, 0 HP, reconcile the last expedition, unfinished expedition, quest not open) are all correct. <code>/ledger-journal player:</code> lets staff read anyone's journal.</li>
-<li><strong>Quest feedback:</strong> <code>/quest</code> only works inside a quest's feedback post. The review posts anonymously; the staff audit channel records who wrote it. The post needs a <code>DM: Name</code> line for the DM to show.</li>
+<li><strong>Solo quests:</strong> "Departure stopped" messages (needs an approved character, 0 HP, reconcile the last expedition, unfinished expedition, quest not open) are all correct. <code>/quest journal player:</code> lets staff read anyone's journal.</li>
+<li><strong>Quest feedback:</strong> <code>/quest rate</code> only works inside a quest's feedback post. The review posts anonymously; the staff audit channel records who wrote it. The post needs a <code>DM: Name</code> line for the DM to show.</li>
 <li><strong>Birthdays:</strong> shout-outs post just after midnight Central, and the Birthday role comes off the next night.</li>
 </ul>
 
 <h2>Quick troubleshooting</h2>
 <div class="table-wrap"><table><thead><tr><th>Player says</th><th>Check</th></tr></thead><tbody>
-<tr><td>"I wrote a lot but got nothing"</td><td><code>/ledger-ap</code> and <code>/ledger-xp view</code> (ask for a screenshot). Approved character? Tupper post? In-character channel? Look for a held post in the staff log.</td></tr>
-<tr><td>"My XP claim didn't confirm"</td><td>Look for a ⚠️ card. No card at all usually means they ran it as a different command or Avrae errored.</td></tr>
+<tr><td>"I wrote a lot but got nothing"</td><td><code>/ledger</code> (ask for a screenshot). Approved character? Tupper post? In-character channel? Look for a held post in the staff log.</td></tr>
+<tr><td>"My XP claim didn't confirm"</td><td>Look for a ⚠️ card. No card at all usually means they ran it as a different command or it errored.</td></tr>
 <tr><td>"I submitted and nothing happened"</td><td>Ask for the private reply. "Saved, but couldn't be confirmed" means it's queued and retries every minute.</td></tr>
 <tr><td>"I can't type in my thread"</td><td>Their role needs Send Messages in Threads in the review channel. Tell an admin.</td></tr>
 <tr><td>"I reacted but got no role"</td><td>Look for ⚠️ Opt-in role not changed. Tell an admin.</td></tr>
 <tr><td>"I can't open a ticket"</td><td>They may already have the maximum open tickets (<code>/ticket list</code>). "Tickets are off" means an admin still needs to set the ticket channels.</td></tr>
 <tr><td>"My scene reminders aren't coming"</td><td>Ask for <code>/scene list</code>. They must be in the scene and post with a Tupper whose name matches the character they joined with. DMs from server members must be allowed.</td></tr>
-<tr><td>"I'm not getting keyword alerts"</td><td>Ask for <code>/alerts list</code>. Capitals must match exactly, and DMs from server members must be allowed. Their own posts never alert them.</td></tr>
-<tr><td>"Nobody got a welcome message"</td><td>Tell an admin to run <code>/ledger-setup check</code>.</td></tr>
-<tr><td>"A command is missing"</td><td>Ctrl+R. Commands can take a minute after an update.</td></tr>
+<tr><td>"I'm not getting keyword alerts"</td><td>Ask for a screenshot of <code>/ledger</code> → <strong>Alerts</strong>. Capitals must match exactly, and DMs from server members must be allowed. Their own posts never alert them.</td></tr>
+<tr><td>"Nobody got a welcome message"</td><td>Tell an admin to check the Overview page in <code>/ledger-admin</code>.</td></tr>
+<tr><td>"A command is missing"</td><td>Ctrl+R. Commands can take a minute after an update. Most old player commands are now buttons in <code>/ledger</code>.</td></tr>
 </tbody></table></div>
 <p>Anything else: note what they ran, the time and the exact message, and tell an admin.</p>
