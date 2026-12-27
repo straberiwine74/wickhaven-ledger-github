@@ -5,7 +5,7 @@
 import { PermissionFlagsBits as P } from 'discord.js';
 import { SETTINGS, SETTING, missingForMode, SettingError } from './guild-settings.js';
 import { UserError } from './admin.js';
-import { missingReviewPermissions } from './review-posts.js';
+import { missingReviewPermissions, missingPlayerPermissions } from './review-posts.js';
 import { card, message, clean, fitLines } from './ui.js';
 import { approvalPreview, readApprovalForm } from './approval-welcome.js';
 import { GREETINGS, INTENT_HELP, greetingPreview, readGreetingForm } from './greetings.js';
@@ -80,6 +80,13 @@ export function setupCheck(config, guild, me, { quests = false, memberEvents = t
   if (review) {
     const lacking = me ? missingReviewPermissions(review, me) : [];
     if (lacking.length) problems.push(`In <#${review.id}> the Ledger needs: ${lacking.join(', ')}.`); else good.push(`Review threads: the Ledger can open them in <#${review.id}>`);
+    // Players need the channel too, or their private thread disappears for them (for example when approval swaps their role).
+    let shut = false;
+    for (const k of ['applicant_role', 'adventurer_role']) {
+      const role = s[k] ? guild?.roles?.cache?.get(s[k]) : null, short = role ? missingPlayerPermissions(review, role) : [];
+      if (short.length) { shut = true; problems.push(`In <#${review.id}>, <@&${role.id}> needs: ${short.join(', ')}. Without ${short.length === 1 ? 'it' : 'them'}, players with that role can\u2019t use their own review thread.`); }
+    }
+    if (!shut && (s.applicant_role || s.adventurer_role)) good.push('Review threads: players keep access before and after approval');
     const ping = s.review_ping_role ? guild?.roles?.cache?.get(s.review_ping_role) : null;
     if (ping && !ping.mentionable && !review.permissionsFor?.(me)?.has(P.MentionEveryone)) problems.push(`Make <@&${ping.id}> mentionable, or allow the Ledger **Mention @everyone, @here, and All Roles** in <#${review.id}>, so reviews can ping staff.`);
   }

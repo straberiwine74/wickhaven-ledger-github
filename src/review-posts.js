@@ -25,6 +25,13 @@ export function missingReviewPermissions(channel,user){
   const perms=channel.permissionsFor(user);
   return REVIEW_PERMISSIONS.filter(p=>!perms?.has(p));
 }
+// A private thread is only visible to someone who can also see the channel it's in. Adding or
+// @mentioning a player whose role can't see that channel does nothing, so check for it.
+export const PLAYER_PERMISSIONS=[['ViewChannel','View Channel'],['SendMessagesInThreads','Send Messages in Threads'],['ReadMessageHistory','Read Message History']];
+export function missingPlayerPermissions(channel,who){
+  const perms=channel.permissionsFor(who);
+  return perms?PLAYER_PERMISSIONS.filter(([p])=>!perms.has(p)).map(([,label])=>label):[];
+}
 export function reviewPayload(c,roleId,note='',{welcome=false}={}){
   const key=reviewKey(c);
   const status={pending:'Pending review',approved:'Approved',rejected:'Changes requested',retired:'Retired'}[c.status];
@@ -121,6 +128,28 @@ export class ReviewPosts{
       await db.query('UPDATE ledger_test_characters SET needs_publish=false WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[this.guildId,playerId,c.name_key]);
       await db.query('COMMIT');return `https://discord.com/channels/${this.guildId}/${thread.id}`;
     }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+  }
+  // Runs after a decision (and any role change). Makes sure the player is still in their thread
+  // and returns a note for staff when Discord is keeping them out. Never throws.
+  async playerAccess(playerId,name){
+    try{
+      const post=(await this.pool.query('SELECT thread_id FROM ledger_test_review_posts WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[this.guildId,playerId,name.trim().toLowerCase()])).rows[0];
+      if(!post)return '';
+      const channel=await this.client.channels.fetch(this.forumId);
+      let member;
+      try{member=await channel.guild.members.fetch({user:playerId,force:true});}catch(e){if(e?.code===10007||e?.code===10013)return '';throw e;}
+      const missing=missingPlayerPermissions(channel,member);
+      if(!missing.includes('View Channel')){
+        const thread=await this.client.channels.fetch(post.thread_id);
+        await thread.members.add(playerId);
+      }
+      if(!missing.length)return '';
+      console.error(`Player ${playerId} can't fully use their review thread: missing ${missing.join(', ')} in #${channel.name}.`);
+      return `⚠️ <@${playerId}> can’t ${missing.includes('View Channel')?'see':'fully use'} their review thread. Their roles need **${missing.join('**, **')}** in <#${this.forumId}>. Ask an administrator to allow it there.`;
+    }catch(e){
+      console.error(`Player access to a review thread could not be confirmed (Discord ${e?.code??'unknown'} ${e?.message??''}).`);
+      return '⚠️ The Ledger couldn’t confirm the player can see their review thread.';
+    }
   }
   async retryPending(){
     const rows=(await this.pool.query(`SELECT c.player_id,c.name FROM ledger_test_characters c

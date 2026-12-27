@@ -135,3 +135,16 @@ test('missing review-channel permissions are named before posting',async()=>{
   assert.deepEqual(missingReviewPermissions(channel,{}),['CreatePrivateThreads','ManageThreads']);
   assert.deepEqual(missingReviewPermissions({permissionsFor:()=>null},{}).length,6);
 });
+test('after a decision the player is re-added, or staff are told which permission keeps them out',async()=>{
+  const setup=(lacks=[],fetchError)=>{
+    const added=[];
+    const channel={id:f,name:'character-submission',permissionsFor:()=>({has:p=>!lacks.includes(p)}),guild:{members:{fetch:async o=>{assert.equal(o.force,true);if(fetchError)throw fetchError;return {id:o.user};}}}};
+    const client={channels:{fetch:async id=>id===f?channel:{members:{add:async id=>{added.push(id);}}}}};
+    return {added,posts:new ReviewPosts({query:async()=>({rows:[{thread_id:'th'}]})},client,g,f,r)};
+  };
+  let s=setup();assert.equal(await s.posts.playerAccess('player','Ryder'),'');assert.deepEqual(s.added,['player']);
+  s=setup(['ViewChannel']);assert.match(await s.posts.playerAccess('player','Ryder'),/can’t see their review thread.*\*\*View Channel\*\* in <#/);assert.deepEqual(s.added,[]);
+  s=setup(['SendMessagesInThreads']);assert.match(await s.posts.playerAccess('player','Ryder'),/can’t fully use.*Send Messages in Threads/);assert.deepEqual(s.added,['player']);
+  s=setup([],Object.assign(new Error('Unknown Member'),{code:10007}));assert.equal(await s.posts.playerAccess('player','Ryder'),'');
+  s=setup([],new Error('offline'));assert.match(await s.posts.playerAccess('player','Ryder'),/couldn’t confirm/);
+});

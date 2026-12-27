@@ -54,6 +54,14 @@ test('only Administrators or Manage Server get in, on the command and every butt
   for (const ix of await Promise.all(tries)) { assert.match(ix.text(), /Only administrators or members with Manage Server/); assert.ok(!ix.log.some(([n]) => n === 'showModal')); }
   assert.deepEqual([await saved(), posts, rebuilt], [{}, [], []]);
 });
+test('the setup check names player roles that can\u2019t see the review channel', async () => {
+  const APP = '1553525639661752390', w = guild(); w.roles.cache.set(APP, { id: APP, name: 'Applicant', position: 4 });
+  const c = { mode: 'live', settings: { review_channel: TEXT, applicant_role: APP, adventurer_role: ADV } };
+  assert.match(JSON.stringify(setupCheck(c, w, w.members.me)), /players keep access before and after approval/);
+  w.channels.cache.set(TEXT, { ...channel(TEXT, 0, 'hall'), permissionsFor: who => perms(who.id === ADV ? ALL.filter(b => b !== P.ViewChannel) : ALL) });
+  const bad = JSON.stringify(setupCheck(c, w, w.members.me));
+  assert.match(bad, new RegExp(`<@&${ADV}> needs: View Channel\\.`)); assert.ok(!bad.includes(`<@&${APP}> needs`)); assert.ok(!bad.includes('players keep access'));
+});
 test('every setting is on exactly one page, and can be opened and cleared', async () => {
   for (const s of SETTINGS) assert.equal(Object.values(ADMIN_PAGES).filter(p => p.groups.includes(s.group)).length, 1, s.key);
   const ctx = { quests: true };
