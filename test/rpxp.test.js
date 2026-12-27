@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { RpxpStore, rpxpRules, postXP, claimOpen, parseAliasReply, handleAliasReply, runReminder, characterKey, CODE } from '../src/rpxp.js';
+import { RpxpStore, rpxpRules, postXP, claimOpen, xpOverview, parseAliasReply, handleAliasReply, runReminder, characterKey, CODE } from '../src/rpxp.js';
 import { normalizeSetting, settingValue, SettingError } from '../src/guild-settings.js';
 import { settingStatus } from '../src/setup.js';
 import { SETTING } from '../src/guild-settings.js';
@@ -49,6 +49,81 @@ test('banking dedupes posts, caps per player per day, and tracks characters', as
     assert.equal((await post('d', 300, 'Aura', SUNDAY, { rpxp_daily_cap: 100 })).credited, 0);
     assert.equal((await post('e', 300, 'Aura', MONDAY, { rpxp_daily_cap: 100 })).credited, 25.5);
     assert.equal(await store.today(G, P, SUNDAY), 100);
+  } finally { await db.close(); }
+});
+
+// Per character: 5000 words is 401.5 XP, so one post fills a 100 XP cap.
+const PER_CHARACTER = { rpxp_daily_cap: 100, rpxp_cap_per: 'character' };
+const poster = store => (postId, characterName, more = {}) => store.bank({ guildId: G, playerId: P, characterName, postId, words: 5000, time: SUNDAY, settings: PER_CHARACTER, ...more });
+
+test('the cap applies per player unless the server changes it', async () => {
+  assert.equal(rpxpRules({}).capPer, 'player');
+  assert.equal(rpxpRules(PER_CHARACTER).capPer, 'character');
+  assert.equal(normalizeSetting('rpxp_cap_per', 'Character'), 'character');
+  assert.throws(() => normalizeSetting('rpxp_cap_per', 'server'), SettingError);
+  const { db, store } = await setup();
+  try {
+    const post = poster(store), settings = { rpxp_daily_cap: 100 };
+    assert.equal((await post('a', 'Lira', { settings, approvedCharacters: 3 })).credited, 100);
+    assert.equal((await post('b', 'Aura', { settings, approvedCharacters: 3 })).credited, 0);
+    assert.equal(await store.today(G, P, SUNDAY), 100);
+  } finally { await db.close(); }
+});
+
+test('per character: each character reaches the full cap, stops there, and resets the next UTC day', async () => {
+  const { db, store } = await setup();
+  try {
+    const post = poster(store), two = { approvedCharacters: 2 };
+    const first = await post('a', 'Lira', two);
+    assert.deepEqual([first.credited, first.capped, first.today, first.cap], [100, true, 100, 100]);
+    // Lira is full even though the player's own total still has room.
+    assert.equal((await post('b', 'Lira', two)).credited, 0);
+    assert.equal((await post('c', 'Aura', two)).credited, 100);
+    assert.equal((await post('d', 'Aura', two)).credited, 0);
+    assert.equal(await store.today(G, P, SUNDAY), 200);
+    assert.equal((await post('d', 'Aura', two)).duplicate, true);
+    assert.equal((await post('e', 'Lira', { ...two, time: MONDAY })).credited, 100);
+    assert.equal(await store.today(G, P, MONDAY), 100);
+  } finally { await db.close(); }
+});
+
+test('per character: extra or renamed Tuppers do not add room past the approved characters', async () => {
+  const { db, store } = await setup();
+  try {
+    const post = poster(store);
+    assert.equal((await post('a', 'Lira', { words: 1000, approvedCharacters: 1 })).credited, 81.5);
+    assert.equal((await post('b', 'Lira the Second', { approvedCharacters: 1 })).credited, 18.5);
+    // Left out, 0 or unreadable all count as 1.
+    for (const [i, more] of [{}, { approvedCharacters: 0 }, { approvedCharacters: null }].entries()) assert.equal((await post(`c${i}`, `Alt ${i}`, more)).credited, 0);
+    assert.equal(await store.today(G, P, SUNDAY), 100);
+    assert.equal((await post('d', 'Aura', { approvedCharacters: 2 })).credited, 100);
+    assert.equal((await post('e', 'Third', { approvedCharacters: 2 })).credited, 0);
+  } finally { await db.close(); }
+});
+
+test('a cap of 0 means no cap in both modes', async () => {
+  const { db, store } = await setup();
+  try {
+    const post = poster(store);
+    for (const [i, capPer] of ['player', 'character'].entries()) for (const n of [1, 2]) {
+      const r = await post(`${i}-${n}`, 'Lira', { settings: { rpxp_daily_cap: 0, rpxp_cap_per: capPer } });
+      assert.deepEqual([r.credited, r.capped], [401.5, false]);
+    }
+    assert.equal(await store.today(G, P, SUNDAY), 1606);
+  } finally { await db.close(); }
+});
+
+test('the Today field shows one total, or each character when the cap is per character', async () => {
+  const { db, store } = await setup();
+  try {
+    const post = poster(store), time = Date.now();
+    const today = async settings => (await xpOverview(store, { guildId: G, playerId: P, settings })).embed.fields.find(f => f.name === 'Today').value;
+    assert.equal(await today({ rpxp_daily_cap: 2000, rpxp_cap_per: 'character' }), '0 / 2,000 XP per character');
+    await post('a', 'Zari', { words: 1000, time, approvedCharacters: 2 });
+    await post('b', 'Aura', { time, approvedCharacters: 2 });
+    assert.equal(await today({ rpxp_daily_cap: 2000, rpxp_cap_per: 'character' }), '**Aura**: 100 / 2,000\n**Zari**: 81.5 / 2,000');
+    assert.equal(await today({ rpxp_daily_cap: 0, rpxp_cap_per: 'character' }), '**Aura**: 100\n**Zari**: 81.5');
+    assert.equal(await today({ rpxp_daily_cap: 2000 }), '181.5 / 2,000 XP');
   } finally { await db.close(); }
 });
 

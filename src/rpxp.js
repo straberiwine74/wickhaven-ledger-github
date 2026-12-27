@@ -19,7 +19,7 @@ const dayName = d => d.charAt(0).toUpperCase() + d.slice(1);
 // The server's RP XP rules, with defaults filled in.
 export function rpxpRules(settings = {}) {
   const v = k => settingValue(settings, k);
-  const rules = { perWord: num(v('rpxp_per_word')), perPost: num(v('rpxp_per_post')), dailyCap: num(v('rpxp_daily_cap')), minClaim: num(v('rpxp_min_claim')), maxClaim: num(v('rpxp_max_claim')),
+  const rules = { perWord: num(v('rpxp_per_word')), perPost: num(v('rpxp_per_post')), dailyCap: num(v('rpxp_daily_cap')), capPer: v('rpxp_cap_per'), minClaim: num(v('rpxp_min_claim')), maxClaim: num(v('rpxp_max_claim')),
     anytime: v('rpxp_claim_anytime') === 'on', claimDay: v('rpxp_reminder_day'), channel: settings.rpxp_channel ?? null, pingRole: settings.rpxp_ping_role ?? null };
   rules.on = rules.perWord > 0 || rules.perPost > 0;
   return rules;
@@ -69,16 +69,24 @@ export class RpxpStore {
   constructor(pool) { this.pool = pool; }
   async init() { for (const sql of rpxpSchema) await this.pool.query(sql); }
 
-  // Banks base XP for one counted post. postId deduplicates; the daily cap is per player.
-  async bank({ guildId, playerId, characterName, postId, words, time = Date.now(), settings = {} }) {
+  // Banks base XP for one counted post. postId deduplicates. The daily cap is per player, or per
+  // character (rpxp_cap_per). Character names come from Tuppers, so per character the player's whole
+  // day is also held to the cap x approvedCharacters: extra or renamed Tuppers don't add room.
+  async bank({ guildId, playerId, characterName, postId, words, time = Date.now(), settings = {}, approvedCharacters = 1 }) {
     const rules = rpxpRules(settings), xp = postXP(words, rules), key = characterKey(characterName);
     if (!xp || !key) return { credited: 0, xp: 0, off: !rules.on };
     const day = serverDay(new Date(time));
     return tx(this.pool, async db => {
       await db.query('INSERT INTO ledger_rpxp_days (guild_id,player_id,day) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [guildId, playerId, day]);
-      const today = num((await db.query('SELECT xp FROM ledger_rpxp_days WHERE guild_id=$1 AND player_id=$2 AND day=$3 FOR UPDATE', [guildId, playerId, day])).rows[0].xp);
+      // This row lock makes a player's posts take turns, so two at once can't pass either cap.
+      const playerToday = num((await db.query('SELECT xp FROM ledger_rpxp_days WHERE guild_id=$1 AND player_id=$2 AND day=$3 FOR UPDATE', [guildId, playerId, day])).rows[0].xp);
       if ((await db.query('SELECT 1 FROM ledger_rpxp_events WHERE guild_id=$1 AND post_id=$2', [guildId, postId])).rows.length) return { duplicate: true, credited: 0, xp };
-      const credited = rules.dailyCap > 0 ? round2(Math.max(0, Math.min(xp, rules.dailyCap - today))) : xp;
+      let today = playerToday, room = rules.dailyCap - playerToday;
+      if (rules.capPer === 'character') {
+        today = num((await db.query('SELECT COALESCE(sum(xp),0) AS xp FROM ledger_rpxp_events WHERE guild_id=$1 AND player_id=$2 AND day=$3 AND character_key=$4', [guildId, playerId, day, key])).rows[0].xp);
+        room = Math.min(rules.dailyCap - today, rules.dailyCap * Math.max(1, Math.floor(num(approvedCharacters)) || 1) - playerToday);
+      }
+      const credited = rules.dailyCap > 0 ? round2(Math.max(0, Math.min(xp, room))) : xp;
       await db.query('INSERT INTO ledger_rpxp_events (guild_id,post_id,player_id,character_key,day,words,xp) VALUES ($1,$2,$3,$4,$5,$6,$7)', [guildId, postId, playerId, key, day, words, credited]);
       if (credited > 0) {
         await db.query('UPDATE ledger_rpxp_days SET xp=xp+$4 WHERE guild_id=$1 AND player_id=$2 AND day=$3', [guildId, playerId, day, credited]);
@@ -99,6 +107,14 @@ export class RpxpStore {
   }
   async today(guildId, playerId, time = Date.now()) {
     return num((await this.pool.query('SELECT xp FROM ledger_rpxp_days WHERE guild_id=$1 AND player_id=$2 AND day=$3', [guildId, playerId, serverDay(new Date(time))])).rows[0]?.xp);
+  }
+
+  // XP each character banked today: [{ name, xp }], only those with some.
+  async todayByCharacter(guildId, playerId, time = Date.now()) {
+    return (await this.pool.query(`SELECT COALESCE(b.character_name, e.character_key) AS name, sum(e.xp) AS xp FROM ledger_rpxp_events e
+      LEFT JOIN ledger_rpxp_bank b ON b.guild_id=e.guild_id AND b.player_id=e.player_id AND b.character_key=e.character_key
+      WHERE e.guild_id=$1 AND e.player_id=$2 AND e.day=$3 GROUP BY 1 HAVING sum(e.xp) > 0 ORDER BY 1`, [guildId, playerId, serverDay(new Date(time))])).rows
+      .map(r => ({ name: r.name, xp: num(r.xp) }));
   }
 
   // Moves whole base XP from a character's bank into a new open claim.
@@ -228,14 +244,15 @@ export async function cancelXP(store, { guildId, playerId, code = null }) {
     : { title: 'Nothing to cancel', description: code ? `You have no open claim with code \`${clean(code).toUpperCase()}\`.` : 'You have no open claims.', tone: 'neutral' });
 }
 export async function xpOverview(store, { guildId, playerId, settings }) {
-  const rules = rpxpRules(settings);
-  const [banks, open, today] = await Promise.all([store.banks(guildId, playerId), store.openClaims(guildId, playerId), store.today(guildId, playerId)]);
+  const rules = rpxpRules(settings), perCharacter = rules.capPer === 'character';
+  const [banks, open, today] = await Promise.all([store.banks(guildId, playerId), store.openClaims(guildId, playerId), perCharacter ? store.todayByCharacter(guildId, playerId) : store.today(guildId, playerId)]);
+  const ofCap = n => `${fmt(n)}${rules.dailyCap > 0 ? ` / ${fmt(rules.dailyCap)}` : ''}`;
   const canClaim = rules.on && claimOpen(rules);
   const when = rules.anytime ? 'Claims are open any day.' : `Claims open on **${dayName(rules.claimDay)}s** (UTC)${canClaim ? ', which is today' : ''}.`;
   const embed = card({ title: '🎟️ Your RP XP', description: rules.on ? `Banked base XP from your in-character posts. ${when}` : 'RP XP is turned off in this server.', tone: 'info', fields: [
     { name: 'Banked', value: banks.length ? fitLines(banks.map(b => `**${clean(b.name)}**: ${fmt(b.banked)} XP${b.banked >= rules.minClaim ? ' ✅' : ''}`)) : 'Nothing yet. Write in character with your Tupper and it builds up here.' },
     ...(open.length ? [{ name: '🎟️ Waiting to be applied in Avrae', value: fitLines(open.map(c => `**${clean(c.character_name)}**: \`!ledgerxp ${c.amount} ${c.code}\``)) }] : []),
-    { name: 'Today', value: `${fmt(today)}${rules.dailyCap > 0 ? ` / ${fmt(rules.dailyCap)}` : ''} XP`, inline: true },
+    { name: 'Today', value: !perCharacter ? `${ofCap(today)} XP` : today.length ? fitLines(today.map(t => `**${clean(t.name)}**: ${ofCap(t.xp)}`)) : `${ofCap(0)} XP per character`, inline: true },
     { name: 'Rates', value: `${fmt(rules.perWord)} per word + ${fmt(rules.perPost)} per post`, inline: true },
     { name: 'Minimum claim', value: `${fmt(rules.minClaim)} XP`, inline: true },
     { name: 'How it works', value: '✅ = ready to claim. Choose a character below, then run the `!ledgerxp` command it gives you. Avrae adds your level multiplier and the gold.' }] });

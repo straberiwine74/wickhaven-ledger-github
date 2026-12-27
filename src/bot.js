@@ -21,7 +21,7 @@ import { handleAdminPanel, isAdminPanel } from './admin-panel.js';
 import { GREETINGS, sendGreeting, memberEventsAllowed } from './greetings.js';
 import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
-import { RpxpStore, handleAliasReply, runReminder } from './rpxp.js';
+import { RpxpStore, rpxpRules, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
 import { MentorStore, mentorAutocomplete } from './mentor.js';
 import { WeatherStore, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
@@ -464,7 +464,11 @@ client.on(Events.MessageCreate, async message => {
             const where = `[message](${link(guildId, message.channelId, result.proxyId)})`;
             // RP XP: the same counted post banks base XP for the Tupper character it was posted as.
             let xp = null;
-            if (!saved.ineligible && !saved.duplicate) xp = await ledger.rpxp.bank({ guildId, playerId: result.playerId, characterName: message.author.username, postId: result.proxyId, words, time: message.createdTimestamp, settings: rt.settings })
+            // With a cap per character, the player's day is limited by how many approved characters they have (1 if that can't be read).
+            let approvedCharacters = 1;
+            if (!saved.ineligible && !saved.duplicate && rpxpRules(rt.settings).capPer === 'character') try { approvedCharacters = (await ledger.characters.slots(guildId, result.playerId)).approved; }
+            catch { console.error('Approved characters could not be counted for the RP XP cap; using 1.'); }
+            if (!saved.ineligible && !saved.duplicate) xp = await ledger.rpxp.bank({ guildId, playerId: result.playerId, characterName: message.author.username, postId: result.proxyId, words, time: message.createdTimestamp, settings: rt.settings, approvedCharacters })
               .catch(() => { console.error('RP XP could not be banked for a post; AP was saved.'); return null; });
             if (saved.ineligible) await report(guildId, notice('🔎 No AP: no approved character', `<@${result.playerId}> • **${words}** words • ${where}\nThis player has no approved character yet, so nothing was credited.`, 'warning'));
             // Live: log only posts that earned AP; word progress is visible in /ledger.
