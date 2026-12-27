@@ -98,6 +98,15 @@
 <li><strong>⚠️ Event role not changed</strong> means the signup is saved but the role isn't right. Tell an admin to check Manage Roles.</li>
 </ul>
 
+<h2>Mentors</h2>
+<p>Members with the <strong>Mentor role</strong> use <code>/mentor</code> to record a proficiency when another player's character finishes training. See the <a href="the-ledger.html#mentor">player guide</a> for how it works.</p>
+<ul>
+<li>Each one posts <strong>🎓 Proficiency earned</strong> in the staff log, with the mentor, player, character and proficiency. That record is the proof a mentor approved it.</li>
+<li>The Mentor role gives no staff powers, and staff can't use <code>/mentor</code> without it. That includes Administrators.</li>
+<li>Only approved characters count, and each proficiency is recorded once per character. Running it again shows who recorded it and when.</li>
+<li>There's no command to undo a record, so if a mentor makes a mistake, tell an admin.</li>
+</ul>
+
 <h2>Keyword alerts</h2>
 <p>Players use <code>/ledger</code> → <strong>Alerts</strong> to get a DM when someone says a name or word they chose. Capitals have to match, and only whole words count. Alerts only come from channels that player can already see, so staff channels, tickets and review threads stay private. Lists are private: staff can't see another player's words. An admin can turn alerts off for the whole server.</p>
 
@@ -125,6 +134,7 @@
 <tr><td>"I wrote a lot but got nothing"</td><td><code>/ledger</code> (ask for a screenshot). Approved character? Tupper post? In-character channel? Look for a held post in the staff log.</td></tr>
 <tr><td>"My XP claim didn't confirm"</td><td>Look for a ⚠️ card. No card at all usually means they ran it as a different command or it errored.</td></tr>
 <tr><td>"I submitted and nothing happened"</td><td>Ask for the private reply. "Saved, but couldn't be confirmed" means it's queued and retries every minute.</td></tr>
+<tr><td>"My review thread disappeared"</td><td>Their role needs View Channel in the review channel; adding or @mentioning them won't work without it. The Ledger warns you when you approve or request changes. Tell an admin.</td></tr>
 <tr><td>"I can't type in my thread"</td><td>Their role needs Send Messages in Threads in the review channel. Tell an admin.</td></tr>
 <tr><td>"I reacted but got no role"</td><td>Look for ⚠️ Opt-in role not changed. Tell an admin.</td></tr>
 <tr><td>"I can't open a ticket"</td><td>They may already have the maximum open tickets (<code>/ticket list</code>). "Tickets are off" means an admin still needs to set the ticket channels.</td></tr>

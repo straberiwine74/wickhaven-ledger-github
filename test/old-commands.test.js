@@ -16,7 +16,7 @@ test('nothing mentions a removed command', () => {
 test('the wiki names no other bots, and its Ledger pages cover each new command', () => {
   const pages = files('wiki-src/').concat(files('docs/')).filter(f => /\.(html|js)$/.test(f));
   assert.deepEqual(pages.filter(f => /avrae|tupperbox|apollo|carl-?bot|mee6|dyno/i.test(readFileSync(new URL(f, root), 'utf8'))), []);
-  for (const [page, names] of [['the-ledger', ['/ledger', '/quest board', '/ledger-event move']], ['ledger-moderators', ['/ledger-staff character', '/ledger-staff ap', '/ledger-staff xp', '/ledger-staff weather']], ['ledger-setup', ['/ledger-admin', '/ledger-staff']]]) {
+  for (const [page, names] of [['the-ledger', ['/ledger', '/quest board', '/ledger-event move', '/mentor']], ['ledger-moderators', ['/ledger-staff character', '/ledger-staff ap', '/ledger-staff xp', '/ledger-staff weather']], ['ledger-setup', ['/ledger-admin', '/ledger-staff']]]) {
     const html = readFileSync(new URL(`docs/${page}.html`, root), 'utf8'); for (const n of names) assert.ok(html.includes(`<code>${n}`), `${page}: ${n}`);
   }
 });
