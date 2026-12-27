@@ -5,6 +5,9 @@ embed <drac2>
 #   !servalias ledgerxp <this whole file>
 # Optional server settings (defaults match Alluria):
 #   !svar ledgerxp_settings {"gold_percentage": 0.2, "level_multiplier": {"1": 1, "6": 2, "10": 4, "14": 6, "18": 8}, "xp_cvar": "xp"}
+# XP goes through XPLib, the library behind the server's !xp (New XP by byronius),
+# so every claim also shows in !xp log.
+using(xplib="bd5e6af1-55e9-4c5b-b814-8f9b447091e7")
 a = &ARGS&
 digits = "0123456789"
 okchars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -34,9 +37,13 @@ gold = floor(gain * gold_pct)
 used = load_json(c.get_cvar("ledgerxp_codes", "[]"))
 if code in used:
     err("Claim " + code + " was already applied to " + c.name + ". Nothing was added.")
-old_total = int(float(c.get_cvar(xp_cvar, "0") or "0"))
-new_total = old_total + gain
-c.set_cvar(xp_cvar, str(new_total))
+if xp_cvar == "xp":
+    old_total = int(xplib.get_xp(c))
+    new_total = int(xplib.modify_xp(gain, "+" + str(gain) + "XP from RP (Ledger claim " + code + ")", c)[0])
+else:
+    old_total = int(float(c.get_cvar(xp_cvar, "0") or "0"))
+    new_total = old_total + gain
+    c.set_cvar(xp_cvar, str(new_total))
 if gold > 0:
     c.coinpurse.modify_coins(gp=gold)
 used = (used + [code])[-50:]
