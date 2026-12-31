@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { RpxpStore, rpxpRules, postXP, claimOpen, xpOverview, parseAliasReply, handleAliasReply, runReminder, characterKey, CODE } from '../src/rpxp.js';
+import { RpxpStore, adjustXP, rpxpRules, postXP, claimOpen, xpOverview, parseAliasReply, handleAliasReply, runReminder, characterKey, CODE } from '../src/rpxp.js';
 import { normalizeSetting, settingValue, SettingError } from '../src/guild-settings.js';
 import { settingStatus } from '../src/setup.js';
 import { SETTING } from '../src/guild-settings.js';
@@ -201,5 +201,24 @@ test('reminder posts once on the claim day with an optional role ping', async ()
     assert.equal(sent[0][1].content, `<@&${Q}>`);
     assert.deepEqual(sent[0][1].allowedMentions.roles, [Q]);
     assert.equal(await runReminder(G, {}, store, send, SUNDAY + 7 * 86400000), false);
+  } finally { await db.close(); }
+});
+
+test('xp adjust catches a mistyped name before saving anything', async () => {
+  const { db, store } = await setup();
+  try {
+    await store.bank({ guildId: G, playerId: P, characterName: 'Nebamun', postId: 'p1', words: 209 });
+    const ledger = { rpxp: store, registrations: async () => [{ name: 'Meri' }], characters: { list: async () => [{ name: 'Sen of the Dunes' }] } };
+    let n = 0;
+    const run = (character, change, new_name = null) => adjustXP({ id: `a${++n}`, user: { id: Q }, options: { getString: k => k === 'character' ? character : 'Split post credit', getNumber: () => change, getBoolean: () => new_name } }, ledger, G, { id: P });
+    const names = async () => (await store.banks(G, P)).map(b => b.name);
+    await assert.rejects(run('Nebuman', 50), /Did you mean \*\*Nebamun\*\*\? Nothing was changed/);
+    await assert.rejects(run('Zorblax', 50), e => !/Did you mean/.test(e.message) && /Meri/.test(e.message) && /Sen of the Dunes/.test(e.message));
+    assert.deepEqual(await names(), ['Nebamun']);
+    for (const ok of ['nebamun', 'Meri', 'Sen of the Dunes']) await run(ok, 5);
+    await run('Nebuman', 50, true);                                        // confirmed on purpose
+    await assert.rejects(run('Nebuman', 50), /Did you mean/);              // still not trusted without a post
+    await run('Nebuman', -50);                                            // taking it back out is allowed
+    assert.equal((await store.banks(G, P)).find(b => b.name === 'Nebuman').banked, 0);
   } finally { await db.close(); }
 });

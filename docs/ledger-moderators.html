@@ -42,6 +42,7 @@
 <tr><td>🔎 Message held for review</td><td>The Ledger couldn't be sure whose post it was, so it credited nobody. See <em>Held posts</em> below.</td></tr>
 <tr><td>🎟️ RP XP applied</td><td>A player's <code>!ledgerxp</code> matched their claim and closed it.</td></tr>
 <tr><td>⚠️ RP XP needs a look</td><td>A <code>!ledgerxp</code> didn't match an open claim. See <em>RP XP problems</em> below.</td></tr>
+<tr><td>✍️ Word credit / ⚖️ AP adjusted</td><td>A staff member credited words or changed a player's AP, with who and why.</td></tr>
 <tr><td>⚖️ RP XP adjusted</td><td>A staff member changed a character's bank.</td></tr>
 <tr><td>📌 Opted in / out</td><td>A player reacted to, or un-reacted from, an opt-in post and got or lost its role.</td></tr>
 <tr><td>⚠️ Opt-in role not changed</td><td>The Ledger couldn't give or remove the role. Tell an admin (Manage Roles, or the Ledger's role is too low).</td></tr>
@@ -99,7 +100,7 @@
 <tr><td>XP doesn't match the claim</td><td>Edited amount. Correct the character.</td></tr>
 <tr><td>Couldn't confirm it came from the server's alias</td><td>A personal copy of the alias. Nothing was closed; correct the character.</td></tr>
 </tbody></table></div>
-<p><code style="white-space:normal">/ledger-staff xp adjust player: character: change: reason:</code> adds or removes banked base XP. Use the exact Tupper name the XP is banked under.</p>
+<p><code style="white-space:normal">/ledger-staff xp adjust player: character: change: reason:</code> adds or removes banked base XP. Use the exact Tupper name the XP is banked under. If the name isn't one of that player's Tuppers or characters, the Ledger changes nothing and suggests the closest match. If the name really is new, run it again with <code>new_name</code> set to True.</p>
 
 <h2>Opt-in roles</h2>
 <p>Players react to an opt-in post to get its role and remove the reaction to lose it. Every change is saved and posted as <strong>📌 Opted in / out</strong>. Admins set the posts up in <code>/ledger-admin</code>, on the Community page (see <a href="ledger-setup.html">Admin setup</a>). Removing a rule doesn't take roles away from people who already have them.</p>

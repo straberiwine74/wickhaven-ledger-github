@@ -40,15 +40,24 @@ test('character: approve needs verified, and decisions keep their moderator, req
   assert.match(JSON.stringify(notices), /Event prize/);
 });
 test('ap and xp adjustments are recorded with a reason, and history is listed', async () => {
-  const seen = [], ledger = { ...base(), staffNotice: async p => seen.push(p), adjust: async a => { seen.push(a); return { before_ap: 1, after_ap: 3 }; }, audit: async () => [{ day: '2026-12-01', delta: 2, before_ap: 1, after_ap: 3, reason: 'Fix', moderator_id: 'mod' }],
-    rpxp: { adjust: async a => { seen.push(a); return { before: 10, after: 5 }; } } };
+  const seen = [], ledger = { ...base(), staffNotice: async p => seen.push(p), adjust: async a => { seen.push(a); return { before_ap: 1, after_ap: 3 }; }, registrations: async () => [{ name: 'Lyra' }], characters: { list: async () => [] }, audit: async () => [{ day: '2026-12-01', delta: 2, before_ap: 1, after_ap: 3, reason: 'Fix', moderator_id: 'mod' }],
+    rpxp: { postedNames: async () => [], banks: async () => [], adjust: async a => { seen.push(a); return { before: 10, after: 5 }; } } };
   await handleStaff(call('ap', 'adjust', { change: 2, reason: 'Missed post', day: '2026-12-01' }), ledger, G);
   assert.deepEqual([seen[0].delta, seen[0].day, seen[0].reason, seen[0].moderatorId], [2, '2026-12-01', 'Missed post', 'mod']);
+  assert.match(JSON.stringify(seen[1]), /AP adjusted: \+2.*<@p>.*<@mod>.*2026-12-01.*Missed post/);
   await assert.rejects(handleStaff(call('ap', 'adjust', { words: 5, day: '2026-12-01', reason: 'x' }), ledger, G), /always counts toward today/);
   assert.match(JSON.stringify(await handleStaff(call('ap', 'history'), ledger, G)), /2026-12-01 • \+2 AP/);
   await handleStaff(call('xp', 'adjust', { character: 'Lyra', change: -5, reason: 'Double claim' }), ledger, G);
-  assert.deepEqual([seen[1].character, seen[1].delta, seen[1].reason], ['Lyra', -5, 'Double claim']);
-  assert.match(JSON.stringify(seen[2]), /RP XP adjusted.*Double claim/);
+  assert.deepEqual([seen[2].character, seen[2].delta, seen[2].reason], ['Lyra', -5, 'Double claim']);
+  assert.match(JSON.stringify(seen[3]), /RP XP adjusted.*Double claim/);
+});
+test('word credit posts to the staff log once, and a log failure is reported without losing the credit', async () => {
+  const log = [], r = { awarded: 0, before_ap: 4, after_ap: 4, remainder: 0, capped: true };
+  const ledger = { ...base(), staffNotice: async p => log.push(p), adjustWords: async () => r }, run = () => handleStaff(call('ap', 'adjust', { words: 372, reason: 'Split post' }), ledger, G);
+  await run(); assert.match(JSON.stringify(log[0]), /\+372 words.*<@p>.*<@mod>.*didn\u2019t count.*Split post/);
+  r.duplicate = true; await run(); assert.equal(log.length, 1);
+  r.duplicate = false; ledger.staffNotice = async () => { throw new Error('no channel'); };
+  assert.match(JSON.stringify(await run()), /Word credit saved.*staff log couldn\u2019t be posted/);
 });
 test('weather is refused where the weather channel isn\u2019t set', async () => {
   const ledger = { guildConfig: { get: async () => ({ settings: { staff_roles: [MOD] } }) } };

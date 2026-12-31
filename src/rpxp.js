@@ -102,6 +102,11 @@ export class RpxpStore {
     return (await this.pool.query('SELECT character_key,character_name,banked,earned FROM ledger_rpxp_bank WHERE guild_id=$1 AND player_id=$2 ORDER BY character_name', [guildId, playerId])).rows
       .map(r => ({ key: r.character_key, name: r.character_name, banked: num(r.banked), earned: num(r.earned) }));
   }
+  // Names this player's posts have actually banked XP under. (A bank made only by a staff
+  // adjustment doesn't count, so a typo saved once isn't accepted the next time.)
+  async postedNames(guildId, playerId) {
+    return (await this.pool.query('SELECT character_name FROM ledger_rpxp_bank b WHERE guild_id=$1 AND player_id=$2 AND EXISTS (SELECT 1 FROM ledger_rpxp_events e WHERE e.guild_id=b.guild_id AND e.player_id=b.player_id AND e.character_key=b.character_key) ORDER BY character_name', [guildId, playerId])).rows.map(r => r.character_name);
+  }
   async openClaims(guildId, playerId) {
     return (await this.pool.query("SELECT code,character_key,character_name,amount,created_at FROM ledger_rpxp_claims WHERE guild_id=$1 AND player_id=$2 AND status='open' ORDER BY created_at", [guildId, playerId])).rows;
   }
@@ -212,7 +217,34 @@ export const xpAdjustOption = { type: 1, name: 'adjust', description: 'Add or re
   { type: 6, name: 'player', description: 'Player', required: true },
   { type: 3, name: 'character', description: 'Character name the XP is banked under', required: true, max_length: 80 },
   { type: 10, name: 'change', description: 'Base XP to add (or remove, with a minus sign)', required: true, min_value: -100000, max_value: 100000 },
-  { type: 3, name: 'reason', description: 'Reason for the correction', required: true, max_length: 300 }] };
+  { type: 3, name: 'reason', description: 'Reason for the correction', required: true, max_length: 300 },
+  { type: 5, name: 'new_name', description: 'True: use this name even if the Ledger doesn\u2019t know it for this player', required: false }] };
+
+// How many single-letter edits turn a into b.
+function editDistance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+// Catches typos before anything is saved: the name has to be one the player posts as, a Tupper they
+// registered, or one of their characters. Taking XP out only needs a bank with that name.
+async function checkName(ledger, guildId, playerId, character, change) {
+  const key = characterKey(character);
+  if (!key) return; // adjust() explains a blank name.
+  if (change < 0 && (await ledger.rpxp.banks(guildId, playerId)).some(b => b.key === key)) return;
+  const [posted, tuppers, characters] = await Promise.all([ledger.rpxp.postedNames(guildId, playerId), ledger.registrations(guildId, playerId), ledger.characters.list(guildId, playerId)]);
+  const names = new Map();
+  for (const n of [...posted, ...tuppers.map(t => t.name), ...characters.map(c => c.name)]) if (!names.has(characterKey(n))) names.set(characterKey(n), clean(n));
+  if (names.has(key)) return;
+  const best = [...names].map(([k, name]) => ({ name, d: editDistance(key, k), size: Math.max(k.length, key.length) })).sort((a, b) => a.d - b.d)[0];
+  const hint = best && best.d <= Math.max(2, Math.floor(best.size / 3)) ? ` Did you mean **${best.name}**?` : '';
+  const list = [...names.values()].slice(0, 25).map(n => `**${n}**`).join(', ');
+  throw new UserError(`⚠️ **${clean(character)}** doesn\u2019t match any name for <@${playerId}>.${hint} Nothing was changed.\n${list ? `Names the Ledger knows for them: ${list}${names.size > 25 ? ' and more' : ''}.` : 'The Ledger doesn\u2019t know any names for them yet.'}\nIf the name is right, run it again with \`new_name\` set to True.`);
+}
 
 const claimCard = r => card({
   title: r.existing ? '🎟️ You already have a claim open' : '🎟️ RP XP claimed',
@@ -226,6 +258,7 @@ const claimCard = r => card({
 export async function adjustXP(interaction, ledger, guildId, target) {
   const by = interaction.user.id, reason = interaction.options.getString('reason', true);
   const character = interaction.options.getString('character', true), change = interaction.options.getNumber('change', true);
+  if (!interaction.options.getBoolean('new_name')) await checkName(ledger, guildId, target.id, character, change);
   const r = await ledger.rpxp.adjust({ guildId, playerId: target.id, character, delta: round2(change), moderatorId: by, requestId: interaction.id, reason });
   const bank = { name: 'Bank', value: `${fmt(r.before)} → **${fmt(r.after)}** XP`, inline: true };
   if (!r.duplicate && ledger.staffNotice) await ledger.staffNotice(message(card({ title: '⚖️ RP XP adjusted', description: `<@${target.id}> • **${clean(character)}** • by <@${by}>`, tone: 'neutral', fields: [bank, { name: 'Reason', value: clean(reason) }] }))).catch(() => {});
