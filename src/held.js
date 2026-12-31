@@ -9,8 +9,8 @@ const brackets = rows => rows?.length
 const REASONS = {
   'bracket-unregistered': r => ['Brackets not registered', 'The Ledger found the typed message, but it doesn\u2019t start and end with any brackets this player registered.',
     'Have the player open `/ledger` \u2192 **Tuppers** \u2192 **Register brackets** and enter them exactly as in Tupperbox. Capitals and spaces count.'],
-  partial: r => ['Only part of the message was posted', `The typed message was ${r.original.length} characters, but this post is ${r.postLength}. Tupperbox most likely split it because it was too long or used more than one Tupper.`,
-    'Credit each piece by hand. Shorter posts with one Tupper per message avoid this.'],
+  partial: r => ['Only part of the message was posted', `The typed message was ${r.original.length} characters, but this post is ${r.postLength}. Tupperbox most likely split it, but the Ledger couldn\u2019t match every word to a post, so it credited none of them.`,
+    'Credit each piece by hand. If the message used several Tuppers, check that all of their brackets are registered below.'],
   'text-changed': () => ['Posted text doesn\u2019t match', 'The Ledger found a very similar typed message, but the Tupper post isn\u2019t word-for-word the same.',
     'Compare the registered brackets below with this Tupper\u2019s brackets and settings in Tupperbox.'],
   'too-slow': r => ['Tupper post came too late', `The text matched, but the Tupper post came ${time(r.original.seconds)} after the typed message. The limit is 15 seconds.`, 'Usually Tupperbox or Discord lag. Credit it by hand.'],
@@ -32,7 +32,7 @@ export function heldNotice(result, { words, speaker, url, xp = 0, upSeconds = In
     fields: [
       { name: suspects.length > 1 ? 'Possible players' : 'Likely player (not confirmed)', value: suspects.slice(0, 10).map(id => `<@${id}>`).join(', '), inline: true },
       o && { name: 'Typed message', value: `${time(o.seconds)} earlier, ${o.deleted ? 'deleted' : 'not deleted'}`, inline: true },
-      o?.registered && ['bracket-unregistered', 'text-changed'].includes(code) && { name: 'Brackets registered with the Ledger', value: brackets(o.registered) },
+      o?.registered && ['bracket-unregistered', 'text-changed', 'partial'].includes(code) && { name: 'Brackets registered with the Ledger', value: brackets(o.registered) },
       { name: 'What to do', value: next },
       credit && { name: 'To credit it', value: `Nothing was credited, and the Ledger won\u2019t retry.\n\`/ledger-staff ap adjust\` with words: **${words}**${xp > 0 ? `\n\`/ledger-staff xp adjust\` with change: **${xp}**` : ''}` }
     ] }));

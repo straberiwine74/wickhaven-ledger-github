@@ -51,6 +51,8 @@ export const SETTINGS = [
     help: 'Where the approval welcome tells players to run !import.' },
   { key: 'lfg_channel', label: 'Looking-for-group channel', group: 'Characters', type: 'channel', channelTypes: TEXT_OR_FORUM, env: 'LFG_CHANNEL_ID',
     help: 'Optional. Linked in the approval welcome.' },
+  { key: 'starting_resources', label: 'Starting equipment or gold', group: 'Characters', type: 'choice', choices: ['equipment', 'either'], default: 'equipment',
+    help: 'equipment: new characters take starting equipment, not gold. either: equipment or gold. Shown on review cards.' },
   { key: 'approval_dm', label: 'Approval DM', group: 'Characters', type: 'form', titleMax: 200, bodyMax: 4000,
     help: 'Optional. This server\u2019s own wording for the DM a player gets when their character is approved.' },
   // AP

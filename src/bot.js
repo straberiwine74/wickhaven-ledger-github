@@ -17,7 +17,7 @@ import { QuestFeedback, questFeedbackSchema } from './quest-feedback.js';
 import { Birthdays, birthdaySchema } from './birthdays.js';
 import { card, message as payload, notice } from './ui.js';
 import { liveConfig, earnsWritingAP, gatheringKind, gatheringCommand, avraeError } from './live.js';
-import { GuildConfigStore, importFromEnv, SETTING } from './guild-settings.js';
+import { GuildConfigStore, importFromEnv, SETTING, settingValue } from './guild-settings.js';
 import { handleAdminPanel, isAdminPanel } from './admin-panel.js';
 import { GREETINGS, sendGreeting, memberEventsAllowed } from './greetings.js';
 import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
@@ -102,7 +102,7 @@ async function buildServer(guildId) {
   const view = Object.create(ledger);
   view.reviewPosts = null; view.respecs = null;
   if (s.review_channel && s.review_ping_role) {
-    view.reviewPosts = new ReviewPosts(pool, client, guildId, s.review_channel, s.review_ping_role);
+    view.reviewPosts = new ReviewPosts(pool, client, guildId, s.review_channel, s.review_ping_role, settingValue(s, 'starting_resources'));
     view.respecs = new Respecs(pool, client, { guildId, channelId: s.review_channel, roleId: s.review_ping_role });
   }
   view.notifications = new CharacterNotifications(pool, client, guildId);
@@ -457,7 +457,12 @@ client.on(Events.MessageCreate, async message => {
         timers.delete(timer);
         // Wait for original-message registrations even if deletion arrived first.
         await Promise.all([...bracketLookups]);
-        const result = tracker.resolve(message.id);
+        // Part of a split message: give the other pieces up to 10 more seconds to arrive.
+        let result = tracker.resolve(message.id, { wait: true });
+        for (let tries = 1; result.status === 'waiting'; tries++) {
+          await new Promise(done => setTimeout(done, 2500));
+          result = tracker.resolve(message.id, { wait: tries < 4 });
+        }
         try {
           if (result.status === 'matched') {
             ledger.scenes.recordPost({ guildId, channelId: message.channelId, playerId: result.playerId, messageId: result.proxyId, time: message.createdTimestamp }).catch(() => console.error('A scene post could not be recorded.'));

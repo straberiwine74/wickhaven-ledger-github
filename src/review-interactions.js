@@ -46,7 +46,7 @@ export async function reviewInteraction(interaction,ledger,guildId){
     }
     if(kind==='char-decision'&&interaction.isModalSubmit()){
       await interaction.deferReply({flags:MessageFlags.Ephemeral});
-      if(decision==='approved'&&interaction.fields.getTextInputValue('confirm').trim()!=='APPROVE')throw new UserError('Review the sheet, stat rolls, starting equipment and magic item, then type APPROVE to confirm.');
+      if(decision==='approved'&&interaction.fields.getTextInputValue('confirm').trim()!=='APPROVE')throw new UserError('Review the sheet, stat rolls, starting equipment or gold, and magic item, then type APPROVE to confirm.');
       const c=await ledger.reviewPosts.byKey(key);
       const result=await ledger.characters.decide({guildId,playerId:c.player_id,name:c.name,moderatorId:interaction.user.id,requestId:interaction.id,decision,note:interaction.fields.getTextInputValue('note'),expectedRevision:revision});
       let notice='';

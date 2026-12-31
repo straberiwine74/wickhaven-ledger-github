@@ -32,14 +32,18 @@ export function missingPlayerPermissions(channel,who){
   const perms=channel.permissionsFor(who);
   return perms?PLAYER_PERMISSIONS.filter(([p])=>!perms.has(p)).map(([,label])=>label):[];
 }
-export function reviewPayload(c,roleId,note='',{welcome=false}={}){
+// Wording for the server's starting_resources setting: 'equipment' (the default) or 'either'.
+// 'gold' on a character only exists on submissions from before the equipment-only rule.
+export const startingLabel=(c,rule)=>rule==='either'?'Starting equipment or gold (check the sheet)':c.resources==='gold'?'Gold (older submission)':'Starting equipment';
+export const startingRule=rule=>rule==='either'?'starting equipment or starting gold':'starting equipment, not gold';
+export function reviewPayload(c,roleId,note='',{welcome=false,starting='equipment'}={}){
   const key=reviewKey(c);
   const status={pending:'Pending review',approved:'Approved',rejected:'Changes requested',retired:'Retired'}[c.status];
   const fields=[
     {name:'Character sheet',value:c.sheet_url},
     {name:`Ability scores — chosen set ${c.stat_set}`,value:c.stats_url},
-    {name:'Starting resources',value:c.resources==='gold'?'Gold (older submission)':'Starting equipment'},
-    {name:'✅ Check before approving',value:'Level 3 • 2024 rules • legacy only where no 2024 option exists • official WotC only • starting equipment, not gold • one Uncommon magic item. Check sheet ownership, the chosen stat-set reaction, equipment and magic item by hand.'}];
+    {name:'Starting resources',value:startingLabel(c,starting)},
+    {name:'✅ Check before approving',value:`Level 3 • 2024 rules • legacy only where no 2024 option exists • official WotC only • ${startingRule(starting)} • one Uncommon magic item. Check sheet ownership, the chosen stat-set reaction, ${starting==='either'?'equipment or gold':'equipment'} and magic item by hand.`}];
   if(note)fields.push({name:c.status==='rejected'?'✏️ Changes requested by staff':'Staff review note',value:note});
   if(c.status==='rejected')fields.push({name:'Player next step',value:'Update your character, then click **Resubmit Changes**. The review returns to Pending and Moderators are alerted. If your links or options changed, open `/ledger` → **Characters** → **Submit a character** and use the same name.'});
   // Keep "Review <key> • Revision <n>" at the end of the footer: post lookup depends on it.
@@ -53,7 +57,7 @@ export function reviewPayload(c,roleId,note='',{welcome=false}={}){
 }
 
 export class ReviewPosts{
-  constructor(pool,client,guildId,forumId,roleId){Object.assign(this,{pool,client,guildId,forumId,roleId});}
+  constructor(pool,client,guildId,forumId,roleId,starting='equipment'){Object.assign(this,{pool,client,guildId,forumId,roleId,starting});}
   async byKey(key){
     if(!/^[a-f0-9]{32}$/.test(key))throw new UserError('Invalid review reference.');
     const c=(await this.pool.query("SELECT * FROM ledger_test_characters WHERE guild_id=$1 AND md5(guild_id || ':' || player_id || ':' || name_key)=$2",[this.guildId,key])).rows[0];
@@ -103,7 +107,7 @@ export class ReviewPosts{
       if(!thread){
         thread=await channel.threads.create({name:threadName(c),type:ChannelType.PrivateThread,invitable:false,autoArchiveDuration:10080,reason:'Character review'});
         await thread.members.add(c.player_id).catch(()=>console.error('The submitting player could not be added to their review thread.'));
-        reviewMessage=await thread.send(reviewPayload(c,this.roleId,c.status==='pending'?'':note,{welcome:true}));
+        reviewMessage=await thread.send(reviewPayload(c,this.roleId,c.status==='pending'?'':note,{welcome:true,starting:this.starting}));
         created=true;
       }
       if(thread.parentId!==this.forumId||thread.ownerId!==this.client.user.id)throw new UserError('Stored review thread does not belong to this bot and channel.');
@@ -113,7 +117,7 @@ export class ReviewPosts{
       if(!reviewMessage&&post?.message_id)reviewMessage=await thread.messages.fetch(post.message_id).catch(()=>null);
       if(!reviewMessage){const found=await findReviewThread(new Map([[thread.id,thread]]),c,key,this.client.user.id,this.forumId);reviewMessage=found?.message??null;}
       if(!reviewMessage||reviewMessage.author?.id!==this.client.user.id)throw new UserError('The review message is missing. Staff assistance is needed.');
-      const payload=reviewPayload(c,this.roleId,c.status==='pending'?'':note);
+      const payload=reviewPayload(c,this.roleId,c.status==='pending'?'':note,{starting:this.starting});
       const previouslyAnnounced=post?.last_ping_revision??0;
       if(!created)await reviewMessage.edit({...payload,content:reviewMessage.content,allowedMentions:{parse:[]}});
       if(!created&&c.status==='pending'&&previouslyAnnounced<c.revision){

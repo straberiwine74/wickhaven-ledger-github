@@ -3,6 +3,8 @@ import { notifyChanges } from './character-notifications.js';
 import { promoteApplicant } from './roles.js';
 import { sendApprovalWelcome } from './approval-welcome.js';
 import { card, message, clean } from './ui.js';
+import { settingValue } from './guild-settings.js';
+import { startingLabel, startingRule } from './review-posts.js';
 const statusName={pending:'Pending review',approved:'Approved',rejected:'Changes requested',retired:'Retired'};
 const statusTone={pending:'pending',approved:'success',rejected:'warning',retired:'neutral'};
 const str=(name,description,max_length=80)=>({type:3,name,description,required:true,max_length});
@@ -87,13 +89,13 @@ export async function handleCharacterStaff(interaction,action,ledger,guildId,{pl
   }
   const name=interaction.options.getString('name',true);
   if(action==='review'){
-    const c=await store.review(guildId,player.id,name);
+    const c=await store.review(guildId,player.id,name),starting=settingValue(settings,'starting_resources'),rule=startingRule(starting);
     const s=await store.slots(guildId,player.id);
     const dm=await ledger.notifications?.latest(player.id,name);
     return message(card({title:`🔍 Review: ${clean(c.name)}`,description:`<@${player.id}> • **${statusName[c.status]}**`,tone:statusTone[c.status],fields:[
       {name:'Character sheet',value:c.sheet_url},{name:`Stat rolls (chosen set ${c.stat_set})`,value:c.stats_url},
-      {name:'Starting resources',value:c.resources==='gold'?'Gold (older submission)':'Starting equipment',inline:true},{name:'Slots used',value:`${s.approved} / ${s.unlocked}`,inline:true},{name:'Player DM',value:c.status==='rejected'?(dm?.status??'not queued'):'not applicable',inline:true},
-      {name:'✅ Check before approving',value:'• Level 3, 2024 rules; legacy only where no 2024 option exists; official WotC content only\n• Sheet belongs to this player; the chosen stat set matches the reaction and the sheet\n• Starting equipment, not starting gold\n• One Uncommon magic item\n• Submission and links belong to this player'},
+      {name:'Starting resources',value:startingLabel(c,starting),inline:true},{name:'Slots used',value:`${s.approved} / ${s.unlocked}`,inline:true},{name:'Player DM',value:c.status==='rejected'?(dm?.status??'not queued'):'not applicable',inline:true},
+      {name:'✅ Check before approving',value:`• Level 3, 2024 rules; legacy only where no 2024 option exists; official WotC content only\n• Sheet belongs to this player; the chosen stat set matches the reaction and the sheet\n• ${rule[0].toUpperCase()+rule.slice(1)}\n• One Uncommon magic item\n• Submission and links belong to this player`},
       {name:'Heads up',value:'The bot only checks link formats. It hasn\u2019t opened or verified the linked content.'}]}));
   }
   if(action!=='approve'&&action!=='reject')throw new UserError('Unknown command.');
