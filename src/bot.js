@@ -3,6 +3,7 @@ import pg from 'pg';
 import { TestLedger } from './store.js';
 import { countWords, serverDay } from './activity.js';
 import { ProxyTracker, isAppReply } from './proxy.js';
+import { heldNotice } from './held.js';
 import { commandsFor, handleCommand } from './commands.js';
 import { handlePlayerPanel, isPlayerPanel } from './player-panel.js';
 import { handleQuest } from './quest-command.js';
@@ -21,7 +22,7 @@ import { handleAdminPanel, isAdminPanel } from './admin-panel.js';
 import { GREETINGS, sendGreeting, memberEventsAllowed } from './greetings.js';
 import { AlertStore, AlertWatcher, alertsOn } from './alerts.js';
 import { OptinStore, handleReaction } from './reaction-roles.js';
-import { RpxpStore, rpxpRules, handleAliasReply, runReminder } from './rpxp.js';
+import { RpxpStore, rpxpRules, postXP, handleAliasReply, runReminder } from './rpxp.js';
 import { SceneStore, sceneAutocomplete, runSceneReminders } from './scenes.js';
 import { MentorStore, mentorAutocomplete } from './mentor.js';
 import { WeatherStore, weatherOn, runWeather, handleWeather, serverWeather, weatherCard, serverClimate } from './weather.js';
@@ -475,7 +476,7 @@ client.on(Events.MessageCreate, async message => {
             else if (saved.awarded) await report(guildId, payload(card({ title: '✍️ Writing saved', description: `<@${result.playerId}> • **${words}** words • ${where}`, tone: 'success', fields: [
               { name: 'AP earned', value: `+${saved.awarded}`, inline: true }, { name: 'Today', value: `${saved.dailyAP} / 4 AP`, inline: true }, { name: 'Toward next AP', value: `${saved.remainder} / 300 words`, inline: true },
               ...(xp?.credited ? [{ name: 'RP XP banked', value: `+${xp.credited} for ${message.author.username.replace(/[\*_~<>@`|]/g, '')}${xp.capped ? ' (daily cap reached)' : ''}`, inline: true }] : [])] })));
-          } else if (!['untrusted-webhook', 'duplicate'].includes(result.status)) await report(guildId, notice('🔎 Message held for review', `${words} words • Reason: **${result.status}**${result.status === 'untrusted-webhook' ? '\n' + trustDetail : ''} • [message](${link(guildId, message.channelId, message.id)})\nNo player was credited and no AP was awarded.`, 'warning'));
+          } else if (!['untrusted-webhook', 'duplicate'].includes(result.status)) await report(guildId, heldNotice(result, { words, speaker: message.author.username, url: link(guildId, message.channelId, message.id), xp: postXP(words, rpxpRules(rt.settings)), upSeconds: (message.createdTimestamp - (client.readyTimestamp ?? 0)) / 1000 }));
         } catch { console.error('Ownership report or test-ledger write failed; no success claimed.'); await report(guildId, notice('Credit not confirmed', 'The database or report failed. Check `/ledger` before trying again.')).catch(() => {}); }
       }, 2500);
       timers.add(timer);

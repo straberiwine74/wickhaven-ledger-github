@@ -65,14 +65,27 @@
 <h2>AP</h2>
 <p>Writing (1 AP per 300 Tupper words), first-time quest milestones and one gathering AP a day, capped at <strong>4 AP a day</strong>, resetting at <strong>midnight UTC</strong>. Only players with an approved character earn it.</p>
 <h3>Held posts</h3>
-<p>Reasons you'll see: <strong>ambiguous</strong> (two Tuppers at once), <strong>original-missing / deletion-missing</strong> (the Tupper bot didn't clean up normally), <strong>already-matched</strong> (already credited). A webhook or permission note means the Ledger can't verify Tupper posts in that channel: tell an admin (it needs Manage Webhooks).</p>
+<p>A held post is <strong>never re-checked or credited later</strong>. Staff credit it by hand. The card gives the reason, the Tupper's name, the likely player and the commands to run. The likely player is a lead, not proof, so check before crediting.</p>
+<table>
+<tr><th>Reason</th><th>What happened</th><th>What to do</th></tr>
+<tr><td>Brackets not registered</td><td>The typed message was found, but its brackets aren't registered with the Ledger.</td><td>Player registers them under <code>/ledger</code> → Tuppers, exactly as set up for the Tupper (capitals and spaces count).</td></tr>
+<tr><td>Only part of the message was posted</td><td>One typed message became several Tupper posts: it was too long, or used more than one Tupper.</td><td>Shorter posts, one Tupper per message.</td></tr>
+<tr><td>Posted text doesn't match</td><td>Very similar text, but not identical.</td><td>Compare the Tupper's brackets and settings with what's registered.</td></tr>
+<tr><td>Tupper post came too late</td><td>The text matched, but the Tupper post came more than 15 seconds after the typed message.</td><td>Usually lag in the Tupper bot.</td></tr>
+<tr><td>No similar message found</td><td>People typed in the channel, but nothing close to this post.</td><td>Ask the player how they posted it.</td></tr>
+<tr><td>The Ledger saw no typed message</td><td>Nothing was typed there in the last 2 minutes, as far as the Ledger saw.</td><td>The card says if the Ledger had just restarted.</td></tr>
+<tr><td>Brackets couldn't be loaded</td><td>The database didn't answer.</td><td>If it repeats, check the bot's logs.</td></tr>
+<tr><td>Two possible writers</td><td>Two matching messages at once.</td><td>Check who wrote it.</td></tr>
+<tr><td>Original wasn't deleted</td><td>Text matched, but the Ledger never saw the typed message removed.</td><td>Check that the Tupper bot has Manage Messages.</td></tr>
+<tr><td>Already credited</td><td>That typed message already counted for another post.</td><td>Usually nothing to do.</td></tr>
+</table>
 <h3>Fixing AP</h3>
 <ul>
 <li><code style="white-space:normal">/ledger-staff ap adjust player: words: reason:</code> credits a held post's words toward today, exactly like writing.</li>
 <li><code style="white-space:normal">/ledger-staff ap adjust player: change: reason: day:</code> adds or removes −4 to +4 AP on a day (default today).</li>
 <li><code style="white-space:normal">/ledger-staff ap history player:</code> shows recent fixes.</li>
 </ul>
-<p>Held posts don't bank RP XP either. If you credit one, also add its XP with <code>/ledger-staff xp adjust</code> (about 0.08 × words + 1.5).</p>
+<p>Held posts don't bank RP XP either. If you credit one, also add its XP with <code>/ledger-staff xp adjust</code>; the card gives the amount.</p>
 
 <h2>RP XP</h2>
 <p>Each counted Tupper post banks base XP for the Tupper character it was posted as. Players claim under <code>/ledger</code> → <strong>Claim XP</strong>, then run the <code>!ledgerxp</code> command it gives them. That command applies the level multiplier and the gold, and the Ledger checks its signed result before closing the claim.</p>
