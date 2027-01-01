@@ -121,7 +121,7 @@ export const SETTINGS = [
     help: 'Most open tickets one player can have at once. 0 = no limit.' },
   { key: 'ticket_cleanup', label: 'Resolved ticket threads', group: 'Tickets', type: 'choice', choices: ['lock', 'delete'], default: 'lock',
     help: 'lock: lock and archive the thread after saving the transcript. delete: delete it once the transcript is saved.' },
-  // Weather: the day's weather posts at midnight UTC; /weather and /ledger-staff weather appear once the channel is set.
+  // Weather: the day's weather posts at midnight UTC; /weather and the Weather button in /ledger-staff appear once the channel is set.
   { key: 'weather_channel', label: 'Weather channel', group: 'Weather', type: 'channel', channelTypes: TEXT,
     help: 'Optional. The day\u2019s weather posts here at midnight UTC. Weather is off if blank.' },
   { key: 'weather_climate', label: 'Climate', group: 'Weather', type: 'choice', choices: CLIMATE_KEYS, default: 'temperate',

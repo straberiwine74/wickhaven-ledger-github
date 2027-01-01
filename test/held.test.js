@@ -28,7 +28,7 @@ test('a correctly registered bracket still matches', () => assert.equal(run({ ty
 test('the card names the lead, registered brackets and how to credit it', () => {
   const e = show(run({ typed: `wf:${story}`, rows: [{ prefix: 'WF:', suffix: '' }] })), all = JSON.stringify(e);
   assert.match(e.title, /Brackets not registered/);
-  for (const part of ['<@p1>', 'not confirmed', 'WF:text', 'won\u2019t retry', 'words: **14**', '8.5']) assert.ok(all.includes(part), part);
+  for (const part of ['<@p1>', 'not confirmed', 'WF:text', 'won\u2019t retry', 'Credit words**: **14**', '8.5']) assert.ok(all.includes(part), part);
   assert.ok(!all.includes('lantern'));
 });
 test('a recent restart is called out, and nothing suggests crediting twice', () => {

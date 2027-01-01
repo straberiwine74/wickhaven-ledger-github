@@ -121,12 +121,12 @@ test('the review checklist follows Thaleryn rules',async()=>{
 
 test('servers can allow starting equipment or gold',async()=>{
   const { reviewPayload } = await import('../src/review-posts.js');
-  const { handleCharacterStaff } = await import('../src/character-commands.js');
+  const { reviewCard } = await import('../src/character-commands.js');
   const c={guild_id:guild,player_id:'p',name_key:'lyra',name:'Lyra',status:'pending',revision:1,sheet_url:'https://www.dndbeyond.com/characters/1',stats_url:link,stat_set:1,resources:'equipment'};
   const card=JSON.stringify(reviewPayload(c,'1553523287412449310','',{starting:'either'}));
   assert.match(card,/starting equipment or starting gold/);assert.doesNotMatch(card,/not gold/);
   const ledger={characters:{review:async()=>c,slots:async()=>({approved:0,unlocked:2})}};
-  const review=async settings=>JSON.stringify(await handleCharacterStaff({user:{id:'m'},options:{getString:()=>'Lyra'}},'review',ledger,guild,{player:{id:'p'},settings}));
+  const review=async settings=>JSON.stringify(await reviewCard(ledger,guild,c,settings));
   assert.match(await review({}),/Starting equipment, not gold/);
   const either=await review({starting_resources:'either'});
   assert.match(either,/Starting equipment or starting gold/);assert.doesNotMatch(either,/not gold/);

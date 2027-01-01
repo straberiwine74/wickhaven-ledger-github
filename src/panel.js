@@ -1,4 +1,4 @@
-// Building blocks shared by the private button panels (/ledger and /ledger-admin).
+// Building blocks shared by the private button panels (/ledger, /ledger-staff, /ledger-event and /ledger-admin).
 // Components are plain Discord JSON, so they're easy to read and to test.
 import { createHash } from 'node:crypto';
 import { card } from './ui.js';
@@ -15,11 +15,15 @@ export const option = (label, value, description) => ({ label: cut(label, 100), 
 // options: at most 25 (use pageOf first). Extra: min_values, max_values.
 export const menu = (custom_id, placeholder, options, extra = {}) => row({ type: 3, custom_id, placeholder: cut(placeholder, 150), options, ...extra });
 export const roleMenu = (custom_id, placeholder, extra = {}) => row({ type: 6, custom_id, placeholder: cut(placeholder, 150), ...extra });
+export const userMenu = (custom_id, placeholder, extra = {}) => row({ type: 5, custom_id, placeholder: cut(placeholder, 150), ...extra });
 export const channelMenu = (custom_id, placeholder, channel_types, extra = {}) => row({ type: 8, custom_id, placeholder: cut(placeholder, 150), channel_types, ...extra });
 
 export function form(custom_id, title, inputs) {
   return { custom_id, title: cut(title, 45), components: inputs.map(({ long, label, ...o }) => row({ type: 4, style: long ? 2 : 1, required: true, label: cut(label, 45), ...o })) };
 }
+
+// A form that takes one file. Read it with fields.getUploadedFiles('file').
+export const uploadForm = (custom_id, title, label, description) => ({ custom_id, title: cut(title, 45), components: [{ type: 18, label: cut(label, 45), description: cut(description, 100), component: { type: 19, custom_id: 'file', min_values: 1, max_values: 1, required: true } }] });
 
 export function pageOf(list, page = 0, size = PAGE_SIZE) {
   const pages = Math.max(1, Math.ceil(list.length / size));

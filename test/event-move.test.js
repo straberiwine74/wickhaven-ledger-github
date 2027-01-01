@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { PermissionFlagsBits as P } from 'discord.js';
-import { EventStore, EventBoard, eventCommand, eventPayload } from '../src/events.js';
+import { EventStore, EventBoard, eventPayload } from '../src/events.js';
+import { handleEventPanel } from '../src/event-panel.js';
 import { SceneStore } from '../src/scenes.js';
 import { splitText, hookName, uploadLimit } from '../src/event-move.js';
-import { checkCommand } from './fixtures/interactions.js';
 
 const G = '1566203164464513104', FROM = '1570000000000000600', TO = '1570000000000000601', CLOSED = '1570000000000000602', BOT = '1500000000000000001', TUPPER = '1500000000000000002';
 const HOST = '1111111111111111111', A = '2222222222222222222', B = '3333333333333333333', STAFF = '5555555555555555555';
@@ -51,7 +51,7 @@ async function world({ thread = true, image = false } = {}) {
   w.old = post; if (thread) w.oldThread = w.thread(post.id, FROM, 'Frost Fair chat');
   const base = u => { const i = { guildId: G, guild: w.guild, user: { id: u }, member: member(u), createdTimestamp: 0, out: [], deferred: false, replied: false, isChatInputCommand: () => false, isButton: () => false, isModalSubmit: () => false,
     reply: async p => { i.replied = true; i.out.push(p); }, editReply: async p => { if (w.time > 15 * 60000 && i.createdTimestamp === 0) throw err(50027); i.out.push(p); }, deferReply: async () => { i.deferred = true; }, deferUpdate: async () => { i.deferred = true; } }; return i; };
-  w.move = async (u = HOST, to = TO) => { const i = base(u); i.isChatInputCommand = () => true; i.options = { getSubcommand: () => 'move', getInteger: () => 1, getChannel: () => ({ id: to }) }; await w.board.handle(i); return i; };
+  w.move = async (u = HOST, to = TO) => { const i = base(u); i.isButton = () => true; i.customId = `evt:moved:1:${to}`; await handleEventPanel(i, { board: w.board, settings: { event_channel: FROM } }); return i; };
   w.press = async (u, customId) => { const i = base(u); i.createdTimestamp = 1; i.isButton = () => true; i.customId = customId; await w.board.handle(i); return i; };
   w.say = (content, o = {}) => w.oldThread.put({ content, author: user(o.by ?? A), ...o });
   w.event = () => store.get(G, 1);
@@ -66,7 +66,6 @@ test('names, long text and upload limits', () => {
   assert.doesNotMatch(hookName('Discord Clyde fan'), /discord|clyde/i); assert.ok(hookName('🐉'.repeat(100)).length <= 80); assert.equal(hookName('  '), 'Unknown');
   for (const t of ['word '.repeat(1000), 'x'.repeat(4500), `${'a'.repeat(1500)}\n${'b'.repeat(1500)}`, '🐉'.repeat(1500)]) { const parts = splitText(t); assert.equal(parts.join(''), t); assert.ok(parts.every(p => p.length <= 2000 && p.isWellFormed())); }
   assert.deepEqual([0, 1, 2, 3].map(t => uploadLimit({ premiumTier: t }) / 1048576), [10, 10, 50, 100]);
-  checkCommand(eventCommand); assert.deepEqual(eventCommand.options.find(o => o.name === 'move').options.map(o => [o.name, o.required]), [['event', true], ['channel', true]]);
 });
 test('moves the post, picture and thread; signups, role and reminder stay; originals can be deleted without cancelling', async () => {
   const w = await world({ image: true }), before = await w.event(), roster = await w.store.signups(before);

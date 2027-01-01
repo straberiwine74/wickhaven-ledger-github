@@ -88,6 +88,10 @@ export class CharacterStore {
        ORDER BY r.created_at DESC,r.request_id DESC LIMIT 1) AS review_note
       FROM ledger_test_characters c WHERE c.guild_id=$1 AND c.player_id=$2 ORDER BY c.submitted_at`,[guildId,playerId])).rows;
   }
+  // Every submission waiting for staff, oldest first.
+  async pending(guildId) {
+    return (await this.pool.query("SELECT player_id,name,name_key,submitted_at FROM ledger_test_characters WHERE guild_id=$1 AND status='pending' ORDER BY submitted_at,name_key",[guildId])).rows;
+  }
   async review(guildId,playerId,name) {
     const c=(await this.pool.query('SELECT * FROM ledger_test_characters WHERE guild_id=$1 AND player_id=$2 AND name_key=$3',[guildId,playerId,name.trim().toLowerCase()])).rows[0];
     if(!c) throw new UserError('No submission with that name was found for this player.');

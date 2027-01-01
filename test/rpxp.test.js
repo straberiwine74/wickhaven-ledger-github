@@ -210,7 +210,7 @@ test('xp adjust catches a mistyped name before saving anything', async () => {
     await store.bank({ guildId: G, playerId: P, characterName: 'Nebamun', postId: 'p1', words: 209 });
     const ledger = { rpxp: store, registrations: async () => [{ name: 'Meri' }], characters: { list: async () => [{ name: 'Sen of the Dunes' }] } };
     let n = 0;
-    const run = (character, change, new_name = null) => adjustXP({ id: `a${++n}`, user: { id: Q }, options: { getString: k => k === 'character' ? character : 'Split post credit', getNumber: () => change, getBoolean: () => new_name } }, ledger, G, { id: P });
+    const run = (character, change, newName = false) => adjustXP(ledger, G, { playerId: P, moderatorId: Q, requestId: `a${++n}`, character, change, reason: 'Split post credit', newName });
     const names = async () => (await store.banks(G, P)).map(b => b.name);
     await assert.rejects(run('Nebuman', 50), /Did you mean \*\*Nebamun\*\*\? Nothing was changed/);
     await assert.rejects(run('Zorblax', 50), e => !/Did you mean/.test(e.message) && /Meri/.test(e.message) && /Sen of the Dunes/.test(e.message));

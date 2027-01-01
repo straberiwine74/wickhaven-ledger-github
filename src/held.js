@@ -34,6 +34,6 @@ export function heldNotice(result, { words, speaker, url, xp = 0, upSeconds = In
       o && { name: 'Typed message', value: `${time(o.seconds)} earlier, ${o.deleted ? 'deleted' : 'not deleted'}`, inline: true },
       o?.registered && ['bracket-unregistered', 'text-changed', 'partial'].includes(code) && { name: 'Brackets registered with the Ledger', value: brackets(o.registered) },
       { name: 'What to do', value: next },
-      credit && { name: 'To credit it', value: `Nothing was credited, and the Ledger won\u2019t retry.\n\`/ledger-staff ap adjust\` with words: **${words}**${xp > 0 ? `\n\`/ledger-staff xp adjust\` with change: **${xp}**` : ''}` }
+      credit && { name: 'To credit it', value: `Nothing was credited, and the Ledger won\u2019t retry.\nOpen \`/ledger-staff\` and look up the player:\n• **Credit words**: **${words}**${xp > 0 ? `\n• **Adjust RP XP**: **${xp}**` : ''}` }
     ] }));
 }

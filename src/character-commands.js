@@ -7,19 +7,6 @@ import { settingValue } from './guild-settings.js';
 import { startingLabel, startingRule } from './review-posts.js';
 const statusName={pending:'Pending review',approved:'Approved',rejected:'Changes requested',retired:'Retired'};
 const statusTone={pending:'pending',approved:'success',rejected:'warning',retired:'neutral'};
-const str=(name,description,max_length=80)=>({type:3,name,description,required:true,max_length});
-const target={type:6,name:'player',description:'Submitting player',required:true};
-// The /ledger-staff character subcommands.
-export const characterOptions=[
-  {type:1,name:'review',description:'Inspect a character submission',options:[target,str('name','Submitted character name')]},
-  {type:1,name:'approve',description:'Approve a reviewed submission',options:[target,str('name','Submitted character name'),
-    {type:5,name:'verified',description:'Confirm you manually checked the sheet, rolls and creation rules',required:true},str('note','Review note; do not include sensitive RP text',300)]},
-  {type:1,name:'reject',description:'Return a pending submission for corrections',options:[target,str('name','Submitted character name'),str('reason','What needs correcting; do not include sensitive RP text',300)]},
-  {type:1,name:'slots',description:'Grant or remove bonus character slots',options:[
-    {type:6,name:'player',description:'Player whose slots change',required:true},
-    {type:4,name:'change',description:'Slots to add or remove, -2 through +2',required:true,min_value:-2,max_value:2},
-    str('reason','Why; shown in the staff log',300)]}
-];
 export function retireNotice(r,playerId){
   const label=r.fate==='deceased'?'Deceased':'Retired';
   const fields=[{name:'Player',value:`<@${playerId}>`,inline:true},{name:'Fate',value:label,inline:true},{name:'Played',value:`${r.days} day${r.days===1?'':'s'} since approval`,inline:true},{name:'Character sheet',value:r.sheet}];
@@ -75,40 +62,37 @@ export async function retireCharacter(ledger,guildId,playerId,name,{fate,note=''
 }
 export const characterLine=r=>`**${statusName[r.status]}**${r.status==='rejected'&&r.review_note?'\nChanges requested: '+clean(r.review_note):''}`;
 
-// handleStaff (staff-command.js) has already checked the staff role and that player isn't a bot.
-export async function handleCharacterStaff(interaction,action,ledger,guildId,{player,settings}){
-  const playerId=interaction.user.id,store=ledger.characters;
-  if(action==='slots'){
-    const change=interaction.options.getInteger('change',true),reason=interaction.options.getString('reason',true);
-    const r=await store.grantSlots({guildId,playerId:player.id,moderatorId:playerId,requestId:interaction.id,change,reason});
-    const verb=change>0?`Granted +${change}`:`Removed ${-change}`;
-    const fields=[{name:'Slots in use',value:`**${r.approved}** / ${r.unlocked}`,inline:true},{name:'Earned',value:`${r.earned}`,inline:true},{name:'Staff-granted',value:`${r.bonus}`,inline:true},{name:'Reason',value:clean(reason)}];
-    let log='';
-    if(!r.duplicate&&ledger.staffNotice)try{await ledger.staffNotice(message(card({title:`🎁 Character slots: ${verb}`,description:`<@${player.id}> • by <@${playerId}>`,tone:'info',fields})));log='Logged in the staff channel.';}catch{log='Saved, but the staff log couldn\u2019t be posted.';}
-    return message(card({title:r.duplicate?'Slot change already recorded':`🎁 ${verb} slot${Math.abs(change)===1?'':'s'}`,description:`<@${player.id}>${log?'\n'+log:''}`,tone:r.duplicate?'neutral':'success',fields}));
-  }
-  const name=interaction.options.getString('name',true);
-  if(action==='review'){
-    const c=await store.review(guildId,player.id,name),starting=settingValue(settings,'starting_resources'),rule=startingRule(starting);
-    const s=await store.slots(guildId,player.id);
-    const dm=await ledger.notifications?.latest(player.id,name);
-    return message(card({title:`🔍 Review: ${clean(c.name)}`,description:`<@${player.id}> • **${statusName[c.status]}**`,tone:statusTone[c.status],fields:[
+// ---- What staff do with a player's characters (the /ledger-staff panel, which checks the staff role first) ----
+export async function grantSlots(ledger,guildId,{playerId,moderatorId,requestId,change,reason}){
+  const r=await ledger.characters.grantSlots({guildId,playerId,moderatorId,requestId,change,reason});
+  const verb=change>0?`Granted +${change}`:`Removed ${-change}`;
+  const fields=[{name:'Slots in use',value:`**${r.approved}** / ${r.unlocked}`,inline:true},{name:'Earned',value:`${r.earned}`,inline:true},{name:'Staff-granted',value:`${r.bonus}`,inline:true},{name:'Reason',value:clean(reason)}];
+  let log='';
+  if(!r.duplicate&&ledger.staffNotice)try{await ledger.staffNotice(message(card({title:`🎁 Character slots: ${verb}`,description:`<@${playerId}> • by <@${moderatorId}>`,tone:'info',fields})));log='Logged in the staff channel.';}catch{log='Saved, but the staff log couldn\u2019t be posted.';}
+  return card({title:r.duplicate?'Slot change already recorded':`🎁 ${verb} slot${Math.abs(change)===1?'':'s'}`,description:`<@${playerId}>${log?'\n'+log:''}`,tone:r.duplicate?'neutral':'success',fields});
+}
+// The submission as staff see it. c: the character's saved record.
+export async function reviewCard(ledger,guildId,c,settings){
+  const playerId=c.player_id,starting=settingValue(settings,'starting_resources'),rule=startingRule(starting);
+  const s=await ledger.characters.slots(guildId,playerId);
+  const dm=await ledger.notifications?.latest(playerId,c.name);
+  return card({title:`🔍 Review: ${clean(c.name)}`,description:`<@${playerId}> • **${statusName[c.status]}**`,tone:statusTone[c.status],fields:[
       {name:'Character sheet',value:c.sheet_url},{name:`Stat rolls (chosen set ${c.stat_set})`,value:c.stats_url},
       {name:'Starting resources',value:startingLabel(c,starting),inline:true},{name:'Slots used',value:`${s.approved} / ${s.unlocked}`,inline:true},{name:'Player DM',value:c.status==='rejected'?(dm?.status??'not queued'):'not applicable',inline:true},
       {name:'✅ Check before approving',value:`• Level 3, 2024 rules; legacy only where no 2024 option exists; official WotC content only\n• Sheet belongs to this player; the chosen stat set matches the reaction and the sheet\n• ${rule[0].toUpperCase()+rule.slice(1)}\n• One Uncommon magic item\n• Submission and links belong to this player`},
-      {name:'Heads up',value:'The bot only checks link formats. It hasn\u2019t opened or verified the linked content.'}]}));
-  }
-  if(action!=='approve'&&action!=='reject')throw new UserError('Unknown command.');
-  const approved=action==='approve';
-  if(approved&&!interaction.options.getBoolean('verified',true))throw new UserError('Complete the manual review, then set verified to true.');
-  const result=await store.decide({guildId,playerId:player.id,name,moderatorId:playerId,requestId:interaction.id,decision:approved?'approved':'rejected',note:interaction.options.getString(approved?'note':'reason',true)});
+      {name:'Heads up',value:'The bot only checks link formats. It hasn\u2019t opened or verified the linked content.'}]});
+}
+// revision: the one staff were looking at, so a resubmission in between is never decided unseen.
+export async function decideCharacter(ledger,guildId,{playerId,name,moderatorId,requestId,decision,note,revision,client,settings}){
+  const store=ledger.characters,approved=decision==='approved';
+  const result=await store.decide({guildId,playerId,name,moderatorId,requestId,decision,note,expectedRevision:revision});
   let post='';
-  if(ledger.reviewPosts)try{post=await ledger.reviewPosts.sync(player.id,name);}catch{post='Decision saved; the review post update is queued for retry.';}
-  const promoted=approved&&!result.duplicate?await promoteApplicant({client:interaction.client,pool:store.pool,guildId,playerId:player.id,nameKey:name.trim().toLowerCase(),roles:{applicant:settings.applicant_role,adventurer:settings.adventurer_role}}):null;
-  const welcomed=promoted&&promoted!=='left'?await sendApprovalWelcome({client:interaction.client,pool:store.pool,guildId,playerId:player.id,nameKey:name.trim().toLowerCase(),name:result.name??name,settings}):null;
+  if(ledger.reviewPosts)try{post=await ledger.reviewPosts.sync(playerId,name);}catch{post='Decision saved; the review post update is queued for retry.';}
+  const promoted=approved&&!result.duplicate?await promoteApplicant({client,pool:store.pool,guildId,playerId,nameKey:name.trim().toLowerCase(),roles:{applicant:settings.applicant_role,adventurer:settings.adventurer_role}}):null;
+  const welcomed=promoted&&promoted!=='left'?await sendApprovalWelcome({client,pool:store.pool,guildId,playerId,nameKey:name.trim().toLowerCase(),name:result.name??name,settings}):null;
   const roles=(welcomed==='dm'?'Next steps sent by DM. ':welcomed==='thread'?'DMs closed; next steps posted in the thread. ':'')+(promoted==='promoted'?'Approval roles updated.':promoted==='skipped'?'No approval roles are set up, so no roles were changed.':promoted==='left'?'The player has left the server; no roles were changed.':promoted==='failed'?'The role change failed. A note is in the review post; swap the roles by hand.':'No Discord roles were changed.');
-  const dm=approved?'':await notifyChanges(ledger,interaction.id);
-  const access=ledger.reviewPosts?await ledger.reviewPosts.playerAccess(player.id,name):'';
-  return message(card({title:result.duplicate?'Review already recorded':approved?`✅ Approved: ${clean(name)}`:`✏️ Changes requested: ${clean(name)}`,description:`<@${player.id}>\n${approved?'A character slot is now in use. The first approval starts the 30/60-day clock; later approvals don\u2019t reset it.':'The player can fix the character and resubmit under the same name. No slot was used.'}`,tone:result.duplicate?'neutral':approved?'success':'warning',
-    fields:[{name:'Review post',value:post},{name:'Player DM',value:dm},{name:'Recorded',value:`Your decision and note are saved. ${roles}`},...(access?[{name:'Thread access',value:access}]:[])]}));
+  const dm=approved?'':await notifyChanges(ledger,requestId);
+  const access=ledger.reviewPosts?await ledger.reviewPosts.playerAccess(playerId,name):'';
+  return card({title:result.duplicate?'Review already recorded':approved?`✅ Approved: ${clean(name)}`:`✏️ Changes requested: ${clean(name)}`,description:`<@${playerId}>\n${approved?'A character slot is now in use. The first approval starts the 30/60-day clock; later approvals don\u2019t reset it.':'The player can fix the character and resubmit under the same name. No slot was used.'}`,tone:result.duplicate?'neutral':approved?'success':'warning',
+    fields:[{name:'Review post',value:post},{name:'Player DM',value:dm},{name:'Recorded',value:`Your decision and note are saved. ${roles}`},...(access?[{name:'Thread access',value:access}]:[])]});
 }

@@ -1,4 +1,4 @@
-// Events (/ledger-event): a host posts an event, players sign up with buttons, and the
+// Events: a host posts one from the /ledger-event panel (event-panel.js), players sign up with buttons, and the
 // Ledger keeps the roster and waitlist, gives everyone who's in a role made just for that
 // event (so the host can ping only them), and posts one reminder before it starts.
 // Signups lock at the start time; the role lasts until the host ends or deletes the event,
@@ -224,30 +224,7 @@ export function eventPayload(ev, signups) {
   return { embeds: [embed], components, allowedMentions: { parse: [] } };
 }
 
-// ---- Slash command and form ----
-const eventOpt = { type: 4, name: 'event', description: 'Pick the event', required: true, autocomplete: true, min_value: 1 };
-const playerOpt = description => ({ type: 6, name: 'player', description, required: true });
-const extras = [
-  { type: 11, name: 'image', description: 'Picture for the post (PNG, JPG, GIF or WebP, up to 8 MB)', required: false },
-  { type: 4, name: 'reminder', description: 'When to ping everyone who accepted (new events: 1 hour before)', required: false, choices: REMINDERS.map(([name, value]) => ({ name, value })) },
-  { type: 3, name: 'timezone', description: 'Time zone you\u2019ll write the time in; the Ledger remembers your last one', required: false, autocomplete: true, max_length: 60 }
-];
-export const eventCommand = {
-  name: 'ledger-event', description: 'Post events, track who\u2019s coming and remind them', dm_permission: false,
-  options: [
-    { type: 1, name: 'create', description: 'Post a new event (opens a form)', options: [...extras,
-      { type: 8, name: 'ping', description: 'Role to ping when the event is posted', required: false },
-      { type: 7, name: 'channel', description: 'Post somewhere other than the event channel', required: false, channel_types: [0, 5] }] },
-    { type: 1, name: 'edit', description: 'Change an event (opens the form filled in)', options: [eventOpt, ...extras] },
-    { type: 1, name: 'list', description: 'See upcoming and running events, and the ones you\u2019re in' },
-    { type: 1, name: 'add', description: 'Hosts: add a player, even if it\u2019s full or has started', options: [eventOpt, playerOpt('Player to add')] },
-    { type: 1, name: 'remove', description: 'Hosts: take a player off the event', options: [eventOpt, playerOpt('Player to remove')] },
-    { type: 1, name: 'move', description: 'Hosts: move an event and its whole thread to another channel', options: [eventOpt,
-      { type: 7, name: 'channel', description: 'Where to move it', required: true, channel_types: [0, 5] }] },
-    { type: 1, name: 'end', description: 'Hosts: the event is over; saves the roster and removes its role', options: [eventOpt] },
-    { type: 1, name: 'delete', description: 'Hosts: cancel an event and delete its post and role', options: [eventOpt] }
-  ]
-};
+// ---- The form ----
 const one = s => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
 export function eventForm(customId, { ev = null, zone, guild }) {
   const input = o => ({ type: 1, components: [{ type: 4, required: true, ...o, ...(o.value ? {} : { value: undefined }) }] });
@@ -300,7 +277,8 @@ export class EventBoard {
 
   isStaff(interaction, settings) { return Boolean(interaction.member && staffAllowed(interaction.member, settings.staff_roles ?? [])); }
   canHost(interaction, settings) { return this.isStaff(interaction, settings) || (settings.event_host_roles ?? []).some(id => interaction.member?.roles?.cache?.has(id)); }
-  async #managed(interaction, no, settings) {
+  // The open event, if this person may change it.
+  async managed(interaction, no, settings) {
     const ev = await this.store.get(interaction.guildId, no);
     if (!ev || ev.status !== 'open') throw new UserError('That event isn\u2019t open. Pick one from the list.');
     if (ev.host_id !== interaction.user.id && !this.isStaff(interaction, settings)) throw new UserError('Only this event\u2019s host or staff can do that.');
@@ -384,21 +362,21 @@ export class EventBoard {
       { name: 'Check the time', value: `<t:${unix(ev.starts_at)}:F> (your time)\nYou wrote it in ${ev.timezone}. Wrong? Click **Edit** on the post.` },
       ...(ev.role_id ? [{ name: 'Party role', value: `Everyone who accepts gets <@&${ev.role_id}>. Ping it in your quest thread to reach only them.` }] : []),
       { name: 'Reminder', value: notes.join('\n') },
-      { name: 'When it\u2019s over', value: 'Run `/ledger-event end`. The role stays until then.' }] }));
+      { name: 'When it\u2019s over', value: 'Open `/ledger-event`, choose this event and click **End**. The role stays until then.' }] }));
   }
   #reminderNote(ev, passed) {
     if (ev.reminder_minutes === null) return 'No reminder.';
     if (passed) return 'The reminder time has already passed, so no reminder will post.';
     return `Pings the party <t:${unix(ev.starts_at) - ev.reminder_minutes * 60}:F>.`;
   }
-  async edit(interaction, ev, values, { image, reminder }) {
+  async edit(interaction, ev, values, { image = null, reminder = ev.reminder_minutes, keepZone = false } = {}) {
     return this.#inOrder(ev.guild_id, ev.event_no, async () => {
       const passed = reminder !== null && values.startsAt.getTime() - reminder * 60000 <= Date.now();
       // A reminder that already went out doesn't need the "already passed" note.
       const same = new Date(ev.starts_at).getTime() === values.startsAt.getTime() && ev.reminder_minutes === reminder;
       const saved = await this.store.edit(ev.guild_id, ev.event_no, { ...values, reminder, imageName: image?.name, skipReminder: passed && !same });
       if (!saved) throw new UserError('That event isn\u2019t open anymore.');
-      await this.store.saveZone(interaction.user.id, values.timezone);
+      if (!keepZone) await this.store.saveZone(interaction.user.id, values.timezone);
       if (saved.role_id && saved.title !== ev.title) await this.client.guilds.fetch(ev.guild_id).then(g => g.roles.edit(saved.role_id, { name: `📅 ${saved.title}`.slice(0, 100) })).catch(() => {});
       await this.#welcomeIn(saved, await this.store.promote(ev.guild_id, ev.event_no));
       try { await this.#refresh(ev.guild_id, ev.event_no, image); }
@@ -431,19 +409,20 @@ export class EventBoard {
     try { return await this.client.channels.fetch(messageId); }
     catch (e) { if (e?.code === 10003) return null; throw new UserError('The Ledger couldn\u2019t open the event\u2019s thread. Check that it can see the old channel. Nothing was changed.'); }
   }
-  async #move(interaction, settings, answer) {
-    const key = `${interaction.guildId}:${interaction.options.getInteger('event', true)}`;
+  // answer(payload) updates the host's private reply.
+  async move(interaction, settings, answer, { no, channelId }) {
+    const key = `${interaction.guildId}:${no}`;
     if (this.moving.has(key)) throw new UserError('That event is already being moved. Wait for it to finish.');
     this.moving.add(key);
-    try { await this.#moveNow(interaction, settings, answer); } finally { this.moving.delete(key); }
+    try { await this.#moveNow(interaction, settings, answer, { no, channelId }); } finally { this.moving.delete(key); }
   }
-  async #moveNow(interaction, settings, answer) {
+  async #moveNow(interaction, settings, answer, { no, channelId }) {
     const guild = interaction.guild, guildId = interaction.guildId, by = interaction.user.id, started = interaction.createdTimestamp ?? this.clock();
-    let ev = await this.#managed(interaction, interaction.options.getInteger('event', true), settings);
+    let ev = await this.managed(interaction, no, settings);
     const old = { channelId: ev.channel_id, messageId: ev.message_id, url: jump(ev) };
 
     // 1. Check everything before changing anything.
-    const to = guild.channels.cache.get(interaction.options.getChannel('channel', true).id), from = await this.client.channels.fetch(ev.channel_id).catch(() => null);
+    const to = guild.channels.cache.get(channelId), from = await this.client.channels.fetch(ev.channel_id).catch(() => null);
     if (!to || ![0, 5].includes(to.type)) throw new UserError('Pick a text channel the Ledger can see.');
     if (to.id === ev.channel_id) throw new UserError('The event is already in that channel.');
     if (to.id !== settings.event_channel && !to.permissionsFor(interaction.member)?.has([P.ViewChannel, P.SendMessages])) throw new UserError(`You can\u2019t post in <#${to.id}>, so the Ledger won\u2019t move the event there for you.`);
@@ -533,67 +512,56 @@ export class EventBoard {
     await interaction.editReply({ ...notice('🗑️ Originals deleted', `**[${clean(ev.title)}](${jump(ev)})** carries on in its new channel. AP and XP already earned are unchanged.`, 'success'), content: null, components: [] });
   }
 
-  // ---- Interactions: /ledger-event, the post's buttons and the form ----
-  async autocomplete(interaction) {
-    const f = interaction.options.getFocused(true), q = String(f.value).toLowerCase();
-    if (f.name === 'timezone') {
-      const common = ['America/Chicago', 'America/New_York', 'America/Denver', 'America/Los_Angeles', 'America/Phoenix', 'UTC', 'Europe/London', 'Europe/Paris', 'Australia/Sydney'];
-      const all = q ? [...new Set([...common, ...Intl.supportedValuesOf('timeZone')])] : common;
-      return all.filter(z => z.toLowerCase().replace(/_/g, ' ').includes(q.replace(/_/g, ' '))).slice(0, 25).map(z => ({ name: z, value: z }));
-    }
-    const staff = this.isStaff(interaction, await this.settingsFor(interaction.guildId));
-    return (await this.store.open(interaction.guildId)).filter(e => (staff || e.host_id === interaction.user.id) && `${e.event_no} ${e.title}`.toLowerCase().includes(q)).slice(0, 25)
-      .map(e => ({ name: `${e.event_no}. ${e.title}`.slice(0, 100), value: e.event_no }));
-  }
-  #keepDraft(draft) {
+  // ---- Drafts: what a host has picked before the form is sent ----
+  keepDraft(draft) {
     for (const [k, d] of this.drafts) if (d.expires < Date.now()) this.drafts.delete(k);
     const token = randomBytes(8).toString('hex');
     this.drafts.set(token, { ...draft, expires: Date.now() + 60 * 60000 });
     return token;
   }
-  #extras(interaction) {
-    const zoneText = interaction.options.getString('timezone'), zone = zoneText ? validZone(zoneText) : null;
-    if (zoneText && !zone) throw new UserError('Pick a time zone from the list, like America/Chicago.');
-    const r = interaction.options.getInteger('reminder');
-    return { image: checkImage(interaction.options.getAttachment('image')), zone, reminder: r === null ? undefined : r < 0 ? null : r };
+  // A draft belongs to whoever started it, and lasts an hour from the last change.
+  draft(token, userId) {
+    const d = this.drafts.get(token);
+    if (!d || d.expires < Date.now() || d.userId !== userId) throw new UserError('That form expired (it was already sent, the Ledger restarted, or it was open for over an hour). Open a new one.');
+    d.expires = Date.now() + 60 * 60000;
+    return d;
   }
-  #createDraft(interaction, settings) {
-    const guild = interaction.guild, me = guild.members?.me, x = this.#extras(interaction);
-    const picked = interaction.options.getChannel('channel'), channelId = picked?.id ?? settings.event_channel, channel = guild.channels.cache.get(channelId);
+  // Checks a new event's channel, ping role and picture against what the host and the Ledger may do.
+  checkDraft(interaction, settings, { channelId, pingId, image }) {
+    const guild = interaction.guild, me = guild.members?.me, channel = guild.channels.cache.get(channelId);
     if (!channel) throw new UserError('The Ledger can\u2019t see that channel.');
     // Posting through the Ledger can't be a way into a channel the host can't post in.
-    if (picked && picked.id !== settings.event_channel && !channel.permissionsFor(interaction.member)?.has([P.ViewChannel, P.SendMessages])) throw new UserError(`You can\u2019t post in <#${channelId}>, so the Ledger won\u2019t post there for you.`);
-    const need = [['View Channel', P.ViewChannel], ['Send Messages', P.SendMessages], ['Embed Links', P.EmbedLinks], ...(x.image ? [['Attach Files', P.AttachFiles]] : [])];
+    if (channelId !== settings.event_channel && !channel.permissionsFor(interaction.member)?.has([P.ViewChannel, P.SendMessages])) throw new UserError(`You can\u2019t post in <#${channelId}>, so the Ledger won\u2019t post there for you.`);
+    const need = [['View Channel', P.ViewChannel], ['Send Messages', P.SendMessages], ['Embed Links', P.EmbedLinks], ...(image ? [['Attach Files', P.AttachFiles]] : [])];
     const lacking = me ? need.filter(([, bit]) => !channel.permissionsFor(me)?.has(bit)).map(([n]) => n) : [];
     if (lacking.length) throw new UserError(`The Ledger needs ${lacking.join(', ')} in <#${channelId}>.`);
-    const ping = interaction.options.getRole('ping');
-    if (ping) {
-      const everyone = ping.id === guild.id;
-      if ((everyone || !ping.mentionable) && !channel.permissionsFor(interaction.member)?.has(P.MentionEveryone)) throw new UserError('You don\u2019t have permission to ping that role.');
-      if (everyone) throw new UserError('The Ledger doesn\u2019t ping @everyone. Pick a normal role.');
-      if (!ping.mentionable && me && !channel.permissionsFor(me)?.has(P.MentionEveryone)) throw new UserError(`The Ledger can\u2019t ping <@&${ping.id}>. Make the role mentionable, or allow the Ledger **Mention @everyone, @here, and All Roles** in <#${channelId}>.`);
-    }
-    return { ...x, reminder: x.reminder === undefined ? DEFAULT_REMINDER : x.reminder, channelId, pingId: ping?.id ?? null };
+    if (!pingId) return;
+    const ping = guild.roles.cache.get(pingId), everyone = pingId === guild.id;
+    if (!ping) throw new UserError('That role doesn\u2019t exist anymore. Pick another one to ping.');
+    if ((everyone || !ping.mentionable) && !channel.permissionsFor(interaction.member)?.has(P.MentionEveryone)) throw new UserError('You don\u2019t have permission to ping that role.');
+    if (everyone) throw new UserError('The Ledger doesn\u2019t ping @everyone. Pick a normal role.');
+    if (!ping.mentionable && me && !channel.permissionsFor(me)?.has(P.MentionEveryone)) throw new UserError(`The Ledger can\u2019t ping <@&${ping.id}>. Make the role mentionable, or allow the Ledger **Mention @everyone, @here, and All Roles** in <#${channelId}>.`);
   }
+
+  // ---- Interactions: the event post's buttons and its edit form ----
   async handle(interaction) {
     const guildId = interaction.guildId, ephemeral = 64;
     const answer = p => interaction.deferred || interaction.replied ? interaction.editReply(p) : interaction.reply({ ...p, flags: ephemeral });
     try {
       const settings = await this.settingsFor(guildId);
       if (!eventsOn(settings)) return void await answer(notice('Events are off', 'Ask an administrator to set the event channel in `/ledger-admin` → **Events**.', 'neutral'));
-      if (interaction.isChatInputCommand()) return void await this.#command(interaction, settings, answer);
       const [, action, a, b, c, d] = interaction.customId.split(':');
-      if (interaction.isModalSubmit()) return void await this.#submitted(interaction, settings, action, a, b);
+      if (interaction.isModalSubmit()) return void await this.#submitted(interaction, settings, a, b);
       const no = Number(a);
       if (action === 'edit') {
-        const ev = await this.#managed(interaction, no, settings);
+        const ev = await this.managed(interaction, no, settings);
         const zone = await this.zoneFor(interaction.user.id, settings);
-        return void await interaction.showModal(eventForm(`event:save:${no}:${this.#keepDraft({ zone, image: null })}`, { ev, zone, guild: interaction.guild }));
+        return void await interaction.showModal(eventForm(`event:save:${no}:${this.keepDraft({ userId: interaction.user.id, zone })}`, { ev, zone, guild: interaction.guild }));
       }
       if (action === 'mvdel' || action === 'mvkeep') return void await this.#finishMove(interaction, settings, no, action === 'mvdel', { channelId: b, messageId: c, lastId: d });
-      if (action === 'delete') return void await answer(this.#confirmDelete(await this.#managed(interaction, no, settings)));
+      if (action === 'delete') return void await answer(this.#confirmDelete(await this.managed(interaction, no, settings)));
       if (action === 'confirm') {
-        await this.#managed(interaction, no, settings);
+        await this.managed(interaction, no, settings);
         await interaction.deferUpdate();
         await this.close(guildId, no, 'cancelled', interaction.user.id, { removePost: true });
         return void await interaction.editReply({ ...notice('🚫 Event deleted', 'Its post and party role are gone. The staff log has who had accepted.', 'neutral'), components: [] });
@@ -620,63 +588,43 @@ export class EventBoard {
     }
   }
   #confirmDelete(ev) {
-    return { ...notice(`Delete ${clean(ev.title)}?`, 'This removes the post, the signups and the party role. Players aren\u2019t told. If the event has finished, use `/ledger-event end` instead to keep the post.', 'warning'),
+    return { ...notice(`Delete ${clean(ev.title)}?`, 'This removes the post, the signups and the party role. Players aren\u2019t told. If the event has finished, open `/ledger-event`, choose it and click **End** instead to keep the post.', 'warning'),
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`event:confirm:${ev.event_no}`).setLabel('Delete event').setStyle(ButtonStyle.Danger))] };
   }
-  async #command(interaction, settings, answer) {
-    const guildId = interaction.guildId, sub = interaction.options.getSubcommand();
-    if (sub === 'create') {
-      if (!this.canHost(interaction, settings)) throw new UserError('Only event hosts and staff can post events. Ask staff if you\u2019d like to host.');
-      const draft = this.#createDraft(interaction, settings), zone = draft.zone ?? await this.zoneFor(interaction.user.id, settings);
-      return interaction.showModal(eventForm(`event:new:${this.#keepDraft({ ...draft, zone })}`, { zone, guild: interaction.guild }));
-    }
-    if (sub === 'edit') {
-      const ev = await this.#managed(interaction, interaction.options.getInteger('event', true), settings), x = this.#extras(interaction);
-      const zone = x.zone ?? await this.zoneFor(interaction.user.id, settings);
-      return interaction.showModal(eventForm(`event:save:${ev.event_no}:${this.#keepDraft({ ...x, zone })}`, { ev, zone, guild: interaction.guild }));
-    }
-    await interaction.deferReply({ flags: 64 });
-    if (sub === 'list') {
-      const events = await this.store.open(guildId), mine = new Set((await this.store.signedUpTo(guildId, interaction.user.id)).map(e => e.event_no)), lines = [];
-      for (const e of events) {
-        const s = await this.store.signups(e), n = s.filter(x => x.response === 'going').length, me = mine.has(e.event_no) ? s.find(x => x.player_id === interaction.user.id)?.response : null;
-        lines.push(`**${e.event_no}. [${clean(e.title).slice(0, 80)}](${jump(e)})** • <t:${unix(e.starts_at)}:f> • ${n}${e.max_players ? `/${e.max_players}` : ''} in${me === 'going' ? ' • ✅ you\u2019re in' : me === 'waitlist' ? ' • ⏳ waitlisted' : ''}`);
-      }
-      return answer(message(card({ title: '📅 Events', description: lines.length ? fitLines(lines, 4000) : 'No open events right now.', tone: 'info' })));
-    }
-    if (sub === 'move') return this.#move(interaction, settings, answer);
-    const ev = await this.#managed(interaction, interaction.options.getInteger('event', true), settings);
-    if (sub === 'delete') return answer(this.#confirmDelete(ev));
-    if (sub === 'end') {
-      await this.close(guildId, ev.event_no, 'ended', interaction.user.id);
-      return answer(notice('🏁 Event ended', `**${clean(ev.title)}** is closed and its party role is gone. The roster stays on the post and in the staff log.`, 'success'));
-    }
-    const player = interaction.options.getUser('player', true);
-    if (player.bot) throw new UserError('Choose a player, not a bot.');
-    if (sub === 'add' && !await interaction.guild.members.fetch(player.id).catch(() => null)) throw new UserError('That player isn\u2019t in this server.');
-    const r = await this.#inOrder(guildId, ev.event_no, async () => {
-      const saved = await this.store.respond({ guildId, no: ev.event_no, playerId: player.id, want: sub === 'add' ? 'going' : null, force: true });
-      if (!saved.closed) await this.#afterChange(saved.event, player.id, saved);
+  // A host adding or removing someone by hand, even if it's full or has started.
+  async setPlayer(interaction, ev, playerId, on) {
+    if (on && !await interaction.guild.members.fetch(playerId).catch(() => null)) throw new UserError('That player isn\u2019t in this server.');
+    const r = await this.#inOrder(ev.guild_id, ev.event_no, async () => {
+      const saved = await this.store.respond({ guildId: ev.guild_id, no: ev.event_no, playerId, want: on ? 'going' : null, force: true });
+      if (!saved.closed) await this.#afterChange(saved.event, playerId, saved);
       return saved;
     });
     if (r.closed) throw new UserError('That event isn\u2019t open anymore.');
-    if (r.before === r.after) return answer(notice('Nothing to change', sub === 'add' ? `<@${player.id}> is already in.` : `<@${player.id}> isn\u2019t signed up.`, 'neutral'));
-    return answer(notice(sub === 'add' ? '✅ Player added' : '✅ Player removed', `<@${player.id}> is ${sub === 'add' ? 'in' : 'off'} **${clean(ev.title)}**.${r.promoted.length ? ` ${r.promoted.map(id => `<@${id}>`).join(', ')} moved up from the waitlist.` : ''}`, 'success'));
+    if (r.before === r.after) return notice('Nothing to change', on ? `<@${playerId}> is already in.` : `<@${playerId}> isn\u2019t signed up.`, 'neutral');
+    return notice(on ? '✅ Player added' : '✅ Player removed', `<@${playerId}> is ${on ? 'in' : 'off'} **${clean(ev.title)}**.${r.promoted.length ? ` ${r.promoted.map(id => `<@${id}>`).join(', ')} moved up from the waitlist.` : ''}`, 'success');
   }
-  async #submitted(interaction, settings, action, a, b) {
+  // The form behind the Edit button on an event's post. The panel sends its own forms.
+  async #submitted(interaction, settings, no, token) {
     await interaction.deferReply({ flags: 64 });
-    const token = action === 'new' ? a : b, draft = this.drafts.get(token);
-    if (!draft || draft.expires < Date.now()) throw new UserError('That form expired (the Ledger restarted, or it was open for over an hour). Run the command again.');
-    if (action === 'new') {
-      if (!this.canHost(interaction, settings)) throw new UserError('Only event hosts and staff can post events.');
-      const values = readForm(interaction.fields, { zone: draft.zone, guild: interaction.guild });
-      this.drafts.delete(token);
-      return interaction.editReply(await this.create(interaction, draft, values));
-    }
-    const ev = await this.#managed(interaction, Number(a), settings);
-    const values = readForm(interaction.fields, { zone: draft.zone, guild: interaction.guild, keepStart: ev.starts_at });
+    return interaction.editReply(await this.saveForm(interaction, settings, Number(no), token));
+  }
+  async saveForm(interaction, settings, no, token) {
+    const { zone } = this.draft(token, interaction.user.id), ev = await this.managed(interaction, no, settings);
+    const values = readForm(interaction.fields, { zone, guild: interaction.guild, keepStart: ev.starts_at });
     this.drafts.delete(token);
-    return interaction.editReply(await this.edit(interaction, ev, values, { image: draft.image, reminder: draft.reminder === undefined ? ev.reminder_minutes : draft.reminder }));
+    return this.edit(interaction, ev, values);
+  }
+  async postForm(interaction, settings, token) {
+    if (!this.canHost(interaction, settings)) throw new UserError('Only event hosts and staff can post events.');
+    const draft = this.draft(token, interaction.user.id);
+    this.checkDraft(interaction, settings, draft);
+    const values = readForm(interaction.fields, { zone: draft.zone, guild: interaction.guild });
+    this.drafts.delete(token); // before posting, so sending the form twice can't post twice
+    try { return await this.create(interaction, draft, values); } catch (e) { this.drafts.set(token, draft); throw e; }
+  }
+  // Changes only the picture or the reminder.
+  async tweak(interaction, ev, changes) {
+    return this.edit(interaction, ev, { title: ev.title, description: ev.description, location: ev.location, max: ev.max_players, startsAt: new Date(ev.starts_at), timezone: ev.timezone }, { ...changes, keepZone: true });
   }
 
   // ---- Timer and Discord events ----

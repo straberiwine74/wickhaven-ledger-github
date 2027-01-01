@@ -212,14 +212,7 @@ export class RpxpStore {
   }
 }
 
-// ---- Slash commands ----
-export const xpAdjustOption = { type: 1, name: 'adjust', description: 'Add or remove a character\u2019s banked RP XP with a recorded reason', options: [
-  { type: 6, name: 'player', description: 'Player', required: true },
-  { type: 3, name: 'character', description: 'Character name the XP is banked under', required: true, max_length: 80 },
-  { type: 10, name: 'change', description: 'Base XP to add (or remove, with a minus sign)', required: true, min_value: -100000, max_value: 100000 },
-  { type: 3, name: 'reason', description: 'Reason for the correction', required: true, max_length: 300 },
-  { type: 5, name: 'new_name', description: 'True: use this name even if the Ledger doesn\u2019t know it for this player', required: false }] };
-
+// ---- Staff corrections (the /ledger-staff panel) ----
 // How many single-letter edits turn a into b.
 function editDistance(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -230,20 +223,25 @@ function editDistance(a, b) {
   }
   return row[b.length];
 }
+// Every name the Ledger knows for a player: names they post as, their Tuppers and their characters.
+export async function knownNames(ledger, guildId, playerId) {
+  const [posted, tuppers, characters] = await Promise.all([ledger.rpxp.postedNames(guildId, playerId), ledger.registrations(guildId, playerId), ledger.characters.list(guildId, playerId)]);
+  const names = new Map();
+  for (const n of [...posted, ...tuppers.map(t => t.name), ...characters.map(c => c.name)]) if (!names.has(characterKey(n))) names.set(characterKey(n), clean(n));
+  return names;
+}
 // Catches typos before anything is saved: the name has to be one the player posts as, a Tupper they
 // registered, or one of their characters. Taking XP out only needs a bank with that name.
 async function checkName(ledger, guildId, playerId, character, change) {
   const key = characterKey(character);
   if (!key) return; // adjust() explains a blank name.
   if (change < 0 && (await ledger.rpxp.banks(guildId, playerId)).some(b => b.key === key)) return;
-  const [posted, tuppers, characters] = await Promise.all([ledger.rpxp.postedNames(guildId, playerId), ledger.registrations(guildId, playerId), ledger.characters.list(guildId, playerId)]);
-  const names = new Map();
-  for (const n of [...posted, ...tuppers.map(t => t.name), ...characters.map(c => c.name)]) if (!names.has(characterKey(n))) names.set(characterKey(n), clean(n));
+  const names = await knownNames(ledger, guildId, playerId);
   if (names.has(key)) return;
   const best = [...names].map(([k, name]) => ({ name, d: editDistance(key, k), size: Math.max(k.length, key.length) })).sort((a, b) => a.d - b.d)[0];
   const hint = best && best.d <= Math.max(2, Math.floor(best.size / 3)) ? ` Did you mean **${best.name}**?` : '';
   const list = [...names.values()].slice(0, 25).map(n => `**${n}**`).join(', ');
-  throw new UserError(`⚠️ **${clean(character)}** doesn\u2019t match any name for <@${playerId}>.${hint} Nothing was changed.\n${list ? `Names the Ledger knows for them: ${list}${names.size > 25 ? ' and more' : ''}.` : 'The Ledger doesn\u2019t know any names for them yet.'}\nIf the name is right, run it again with \`new_name\` set to True.`);
+  throw new UserError(`⚠️ **${clean(character)}** doesn\u2019t match any name for <@${playerId}>.${hint} Nothing was changed.\n${list ? `Names the Ledger knows for them: ${list}${names.size > 25 ? ' and more' : ''}.` : 'The Ledger doesn\u2019t know any names for them yet.'}\nIf the name is right, choose **A name that isn\u2019t listed** and type NEW in the last box.`);
 }
 
 const claimCard = r => card({
@@ -254,15 +252,14 @@ const claimCard = r => card({
     { name: 'Good to know', value: `Avrae adds your level multiplier and the gold. Wrong character? Cancel the claim in \`/ledger\` → **Claim XP** to put it back.` }]
 });
 
-// handleStaff (staff-command.js) has already checked the staff role and that target isn't a bot.
-export async function adjustXP(interaction, ledger, guildId, target) {
-  const by = interaction.user.id, reason = interaction.options.getString('reason', true);
-  const character = interaction.options.getString('character', true), change = interaction.options.getNumber('change', true);
-  if (!interaction.options.getBoolean('new_name')) await checkName(ledger, guildId, target.id, character, change);
-  const r = await ledger.rpxp.adjust({ guildId, playerId: target.id, character, delta: round2(change), moderatorId: by, requestId: interaction.id, reason });
+// The /ledger-staff panel has already checked the staff role. newName: use the name even if nothing matches it.
+export async function adjustXP(ledger, guildId, { playerId, moderatorId, requestId, character, change, reason, newName = false }) {
+  if (!Number.isFinite(change) || Math.abs(change) > 100000) throw new UserError('Change XP by up to 100,000 at a time.');
+  if (!newName) await checkName(ledger, guildId, playerId, character, change);
+  const r = await ledger.rpxp.adjust({ guildId, playerId, character, delta: round2(change), moderatorId, requestId, reason });
   const bank = { name: 'Bank', value: `${fmt(r.before)} → **${fmt(r.after)}** XP`, inline: true };
-  if (!r.duplicate && ledger.staffNotice) await ledger.staffNotice(message(card({ title: '⚖️ RP XP adjusted', description: `<@${target.id}> • **${clean(character)}** • by <@${by}>`, tone: 'neutral', fields: [bank, { name: 'Reason', value: clean(reason) }] }))).catch(() => {});
-  return message(card({ title: `⚖️ RP XP adjustment ${r.duplicate ? 'already recorded' : 'saved'}`, description: `<@${target.id}> • **${clean(character)}**\nThe reason and your moderator ID are recorded.`, tone: r.duplicate ? 'neutral' : 'success', fields: [bank] }));
+  if (!r.duplicate && ledger.staffNotice) await ledger.staffNotice(message(card({ title: '⚖️ RP XP adjusted', description: `<@${playerId}> • **${clean(character)}** • by <@${moderatorId}>`, tone: 'neutral', fields: [bank, { name: 'Reason', value: clean(reason) }] }))).catch(() => {});
+  return card({ title: `⚖️ RP XP adjustment ${r.duplicate ? 'already recorded' : 'saved'}`, description: `<@${playerId}> • **${clean(character)}**\nThe reason and your moderator ID are recorded.`, tone: r.duplicate ? 'neutral' : 'success', fields: [bank] });
 }
 
 // ---- What players do with their own RP XP (the /ledger panel) ----

@@ -6,6 +6,8 @@ import { ProxyTracker, isAppReply } from './proxy.js';
 import { heldNotice } from './held.js';
 import { commandsFor, handleCommand } from './commands.js';
 import { handlePlayerPanel, isPlayerPanel } from './player-panel.js';
+import { handleStaffPanel, isStaffPanel } from './staff-panel.js';
+import { handleEventPanel, isEventPanel } from './event-panel.js';
 import { handleQuest } from './quest-command.js';
 import { UserError } from './admin.js';
 import { ReviewPosts, missingReviewPermissions } from './review-posts.js';
@@ -297,7 +299,6 @@ client.on(Events.InteractionCreate, async interaction => {
     if (interaction.commandName === 'scene' && !off) await interaction.respond(await sceneAutocomplete(interaction, ledger.scenes).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'ticket' && !off) await interaction.respond(await ticketAutocomplete(interaction, ledger.tickets).catch(() => [])).catch(() => {});
     else if (interaction.commandName === 'mentor' && !off) await interaction.respond(await mentorAutocomplete(interaction, ledger.mentors, rt.settings).catch(() => [])).catch(() => {});
-    else if (interaction.commandName === 'ledger-event' && !off) await interaction.respond(await ledger.events.autocomplete(interaction).catch(() => [])).catch(() => {});
     else await interaction.respond([]).catch(() => {});
     return;
   }
@@ -306,6 +307,15 @@ client.on(Events.InteractionCreate, async interaction => {
   if (isPlayerPanel(interaction) || (interaction.isChatInputCommand() && interaction.commandName === 'ledger')) {
     if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
     return void await handlePlayerPanel(interaction, { ledger: rt.ledger, guildId, settings: rt.settings, birthdays: rt.birthdays });
+  }
+  if (isStaffPanel(interaction) || (interaction.isChatInputCommand() && interaction.commandName === 'ledger-staff')) {
+    if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
+    return void await handleStaffPanel(interaction, { ledger: rt.ledger, guildId, settings: rt.settings, weather: { store: ledger.weather, name: serverName(guildId, rt.settings),
+      report: p => report(guildId, p), refreshPost: day => refreshWeatherPost(guildId, day) } });
+  }
+  if (isEventPanel(interaction) || (interaction.isChatInputCommand() && interaction.commandName === 'ledger-event')) {
+    if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
+    return void await handleEventPanel(interaction, { board: ledger.events, settings: rt.settings });
   }
   if (interaction.isChatInputCommand() && interaction.commandName === 'quest') {
     if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
@@ -338,7 +348,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
     return void await ticketInteraction(interaction, rt);
   }
-  if (interaction.customId?.startsWith('event:') || (interaction.isChatInputCommand() && interaction.commandName === 'ledger-event')) {
+  if (interaction.customId?.startsWith('event:')) {
     if (off) return void interaction.reply(ephemeral(offNotice())).catch(() => {});
     return void await ledger.events.handle(interaction);
   }
@@ -355,8 +365,7 @@ client.on(Events.InteractionCreate, async interaction => {
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (off) return await interaction.editReply(offNotice());
-    const result = await handleCommand(interaction, rt.ledger, guildId, { weather: { store: ledger.weather, name: serverName(guildId, rt.settings),
-      report: p => report(guildId, p), refreshPost: day => refreshWeatherPost(guildId, day) } });
+    const result = await handleCommand(interaction, rt.ledger, guildId);
     await interaction.editReply(typeof result === 'string' ? notice(null, result, 'info') : result);
   } catch (error) { console.error(`Ledger command did not complete: /${interaction.commandName} ${error?.code ? `Discord ${error.code} ${error.message}` : (error?.message ?? 'unknown')}`); if (interaction.deferred) await interaction.editReply(notice('Command not confirmed', error instanceof UserError ? error.message : 'The command couldn\u2019t be confirmed. Check your balance or audit history before trying again.')).catch(() => {}); }
 });
@@ -414,7 +423,7 @@ client.on(Events.MessageCreate, async message => {
   // Off servers (and servers the Ledger hasn't loaded) are ignored.
   const rt = server(message.guildId);
   if (!rt?.live.live) return;
-  // Messages copied by /ledger-event move already counted the first time.
+  // Messages copied while moving an event already counted the first time.
   if (ledger.events.isCopy(message)) return;
   const guildId = message.guildId;
   void gathering(message, rt);

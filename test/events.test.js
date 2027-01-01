@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { PermissionFlagsBits as P } from 'discord.js';
-import { EventStore, EventBoard, eventCommand, eventPayload, parseWhen, formatWhen, checkImage, eventsOn, validZone } from '../src/events.js';
+import { EventStore, EventBoard, eventPayload, parseWhen, formatWhen, checkImage, eventsOn, validZone } from '../src/events.js';
+import { eventCommand, handleEventPanel } from '../src/event-panel.js';
 import { setupCheck } from '../src/setup.js';
+import { checkMessage, checkForm, ids, labels } from './fixtures/interactions.js';
 
 const G = '1566203164464513104', CH = '1570000000000000600', OTHER = '1570000000000000601', HOSTS = '1570000000000000700';
 const HOST = '1111111111111111111', A = '2222222222222222222', B = '3333333333333333333', C = '4444444444444444444', STAFF = '5555555555555555555';
@@ -28,16 +30,31 @@ async function world({ canMakeRoles = true } = {}) {
     send: async p => { if (w.sendFails) throw err(50013); const m = { id: id(), channel: c, payload: p, edit: async e => { m.payload = { ...m.payload, ...e }; } }; w.posts.set(m.id, m); w.sent.push(m); return m; },
     messages: { fetch: async m => { if (!w.posts.has(m)) throw err(10008); return w.posts.get(m); }, delete: async m => { if (!w.posts.delete(m)) throw err(10008); } } });
   const channels = new Map([[CH, channel(CH)], [OTHER, channel(OTHER)]]);
-  w.guild = { id: G, channels: { cache: channels }, members: { me: { me: true }, fetch: async u => member(u) },
-    roles: { create: async o => { if (!canMakeRoles) throw err(50013); const r = { id: id(), ...o }; w.roles.set(r.id, r); return r; }, delete: async r => { if (!w.roles.delete(r)) throw err(10011); }, edit: async (r, o) => Object.assign(w.roles.get(r), o) } };
+  w.guild = { id: G, channels: { cache: channels }, members: { me: { me: true }, fetch: async u => typeof u === 'string' ? member(u) : new Map(u.user.map(x => [x, { displayName: `Name ${x[0]}` }])) },
+    roles: { cache: new Map(), create: async o => { if (!canMakeRoles) throw err(50013); const r = { id: id(), ...o }; w.roles.set(r.id, r); return r; }, delete: async r => { if (!w.roles.delete(r)) throw err(10011); }, edit: async (r, o) => Object.assign(w.roles.get(r), o) } };
   const client = { guilds: { fetch: async () => w.guild }, channels: { fetch: async c => channels.get(c) ?? w.threads.get(c) ?? (() => { throw err(10003); })() }, users: { fetch: async u => ({ send: async p => w.dms.push([u, p]) }) } };
   w.board = new EventBoard({ store, client, settingsFor: async () => w.settings, report: async (g, p) => w.logs.push(p) });
   const base = user => { const i = { guildId: G, guild: w.guild, user: { id: user }, member: member(user), out: [], deferred: false, replied: false, isChatInputCommand: () => false, isButton: () => false, isModalSubmit: () => false,
     reply: async p => { i.replied = true; i.out.push(p); }, editReply: async p => { i.out.push(p); }, followUp: async p => { i.out.push(p); }, deferReply: async () => { i.deferred = true; }, deferUpdate: async () => { i.deferred = true; }, showModal: async m => { i.modal = m; } }; return i; };
-  w.command = async (user, sub, o = {}) => { const i = base(user); i.isChatInputCommand = () => true; const get = k => o[k] ?? null; i.options = { getSubcommand: () => sub, getString: get, getInteger: get, getAttachment: get, getChannel: get, getRole: get, getUser: get }; await w.board.handle(i); return i; };
+  // The /ledger-event panel. press(user, 'action:args', { values, files }) clicks a button or picks from a menu.
+  const panel = async (i) => { await handleEventPanel(i, { board: w.board, settings: w.settings }); for (const p of i.out) checkMessage(p); if (i.modal?.components[0].type === 1) checkForm(i.modal); return i; };
+  w.open = async user => { const i = base(user); i.isChatInputCommand = () => true; return panel(i); };
+  w.press = async (user, id, values, o = {}) => { const i = base(user); i.customId = `evt:${id}`; i.isButton = () => !values; Object.assign(i, { values }, o); return panel(i); };
+  w.upload = async (user, modal, file) => { const i = base(user); i.isModalSubmit = () => true; i.customId = modal.custom_id; i.fields = { getUploadedFiles: () => ({ first: () => file }) }; return panel(i); };
+  // Starts a new event the way a host would: change what's asked for, then open the form.
+  w.create = async (user, o = {}) => {
+    if (o.timezone) await w.press(user, 'tzset:h', [o.timezone]);
+    const start = await w.press(user, 'create'), token = ids(start.out.at(-1)).find(i => i.startsWith('evt:write:'))?.split(':')[2];
+    if (!token) return start;
+    if (o.channel) await w.press(user, `dch:${token}`, [o.channel]);
+    if (o.ping) { w.guild.roles.cache.set(o.ping.id, o.ping); await w.press(user, `dping:${token}`, [o.ping.id]); }
+    if (o.reminder !== undefined) await w.press(user, `drem:${token}`, [String(o.reminder)]);
+    if (o.image) await w.upload(user, (await w.press(user, `dpic:${token}`)).modal, o.image);
+    return w.press(user, `write:${token}`);
+  };
   w.click = async (user, action, no = 1) => { const i = base(user); i.isButton = () => true; i.customId = `event:${action}:${no}`; await w.board.handle(i); return i; };
-  w.submit = async (user, modal, values) => { const i = base(user); i.isModalSubmit = () => true; i.customId = modal.custom_id; i.fields = { getTextInputValue: k => values[k] ?? '' }; await w.board.handle(i); return i; };
-  w.post = async (values = {}, o = {}, user = HOST) => { const i = await w.command(user, 'create', o); assert.ok(i.modal, JSON.stringify(i.out)); return w.submit(user, i.modal, { title: 'A Frosty Reception', description: 'Level 4-7. See #none', when: 'tomorrow 10:00 AM', max: '2', ...values }); };
+  w.submit = async (user, modal, values) => { const i = base(user); i.isModalSubmit = () => true; i.customId = modal.custom_id; i.fields = { fields: new Map(Object.entries(values).map(([k, value]) => [k, { customId: k, value }])), getTextInputValue: k => values[k] ?? '' }; if (i.customId.startsWith('evt:')) return panel(i); await w.board.handle(i); return i; };
+  w.post = async (values = {}, o = {}, user = HOST) => { const i = await w.create(user, o); assert.ok(i.modal, JSON.stringify(i.out)); return w.submit(user, i.modal, { title: 'A Frosty Reception', description: 'Level 4-7. See #none', when: 'tomorrow 10:00 AM', max: '2', ...values }); };
   w.start = no => pool.query("UPDATE ledger_events SET starts_at=now()-interval '1 minute' WHERE event_no=$1", [no]);
   w.roster = async (no = 1) => Object.fromEntries((await store.signups(await store.get(G, no))).map(s => [s.player_id, s.response]));
   w.has = async (u, no = 1) => Boolean(w.held.get(u)?.has((await store.get(G, no)).role_id));
@@ -103,22 +120,22 @@ test('signups lock at the start, but players can leave and the host can add some
   assert.match(text(await w.click(C, 'going')), /already started/);
   await w.click(A, 'going');
   assert.deepEqual(await w.roster(), { [B]: 'waitlist' }, 'nobody is pulled in mid-quest');
-  assert.match(text(await w.command(HOST, 'add', { event: 1, player: { id: C } })), /Player added/);
+  assert.match(text(await w.press(HOST, 'add:1', [C])), /Player added/);
   assert.equal(await w.has(C), true);
-  assert.match(text(await w.command(HOST, 'remove', { event: 1, player: { id: C } })), /Player removed/);
+  assert.match(text(await w.press(HOST, 'rm:1', [C])), /Player removed/);
   assert.equal(await w.has(C), false);
 });
 
 test('only host roles and staff can post; only the host or staff can change an event', async () => {
   const w = await world();
-  assert.match(text(await w.command(A, 'create')), /Only event hosts and staff/);
-  assert.ok((await w.command(STAFF, 'create')).modal);
+  assert.match(text(await w.create(A)), /Only event hosts and staff/);
+  assert.ok((await w.create(STAFF)).modal);
   await w.post();
-  for (const i of [await w.click(A, 'edit'), await w.click(A, 'delete'), await w.click(A, 'confirm'), await w.command(A, 'end', { event: 1 })]) assert.match(text(i), /Only this event\u2019s host or staff/);
+  for (const i of [await w.click(A, 'edit'), await w.click(A, 'delete'), await w.click(A, 'confirm'), await w.press(A, 'ended:1')]) assert.match(text(i), /Only this event\u2019s host or staff/);
   assert.equal((await w.store.get(G, 1)).status, 'open');
-  assert.match(text(await w.command(HOST, 'create', { channel: { id: OTHER } })), /You can\u2019t post in/);
-  assert.match(text(await w.command(HOST, 'create', { ping: { id: G, mentionable: false } })), /permission to ping/);
-  assert.match(text(await w.command(HOST, 'create', { ping: { id: HOSTS, mentionable: false } })), /permission to ping/);
+  assert.match(text(await w.create(HOST, { channel: OTHER })), /You can\u2019t post in/);
+  assert.match(text(await w.create(HOST, { ping: { id: G, mentionable: false } })), /permission to ping/);
+  assert.match(text(await w.create(HOST, { ping: { id: HOSTS, mentionable: false } })), /permission to ping/);
   await w.post({}, { ping: { id: HOSTS, mentionable: true } });
   assert.deepEqual(w.sent.at(-1).payload.allowedMentions, { parse: [], roles: [HOSTS] });
 });
@@ -174,7 +191,7 @@ test('moving an event sends a new reminder; choosing No reminder sends none', as
 
 test('ending keeps the post and logs the roster; deleting removes the post; both remove the role', async () => {
   const w = await world(); await w.post(); await w.click(A, 'going');
-  assert.match(text(await w.command(HOST, 'end', { event: 1 })), /Event ended/);
+  assert.match(text(await w.press(HOST, 'ended:1')), /Event ended/);
   assert.equal(w.roles.size, 0); assert.deepEqual(w.sent[0].payload.components, []); assert.match(JSON.stringify(w.logs), new RegExp(A));
   assert.match(text(await w.click(B, 'going')), /closed/);
   await w.post(); const ask = await w.click(HOST, 'delete', 2); assert.equal((await w.store.get(G, 2)).status, 'open');
@@ -198,9 +215,9 @@ test('it copes without Manage Roles, with a deleted role, a failed post and memb
 
 test('the list shows your events, and the host’s time zone is remembered', async () => {
   const w = await world(); await w.post({}, { timezone: 'Europe/London' }); await w.click(A, 'going');
-  assert.match(text(await w.command(A, 'list')), /you\u2019re in/);
-  const next = await w.command(HOST, 'create'); assert.match(JSON.stringify(next.modal), /Europe\/London/);
-  assert.ok(eventCommand.options.every(o => o.description.length <= 100 && (o.options ?? []).every(x => x.description.length <= 100)));
+  assert.match(text(await w.open(A)), /you\u2019re in/);
+  const next = await w.create(HOST); assert.match(JSON.stringify(next.modal), /Europe\/London/);
+  assert.equal(eventCommand.options, undefined);
   const big = eventPayload({ ...(await w.store.get(G, 1)), description: 'x'.repeat(4000) }, Array.from({ length: 100 }, (_, n) => ({ player_id: String(1e17 + n), response: 'going' })));
   assert.ok(big.embeds[0].fields.every(f => f.value.length <= 1024));
 });
@@ -208,4 +225,44 @@ test('the list shows your events, and the host’s time zone is remembered', asy
 test('the permission check covers party roles once events are on', async () => {
   const w = await world();
   assert.match(JSON.stringify(setupCheck({ mode: 'live', settings: { event_channel: CH } }, { ...w.guild, roles: { cache: new Map() } }, { permissions: can() })), /party role/);
+});
+
+test('the panel shows each person only what they can use', async () => {
+  const w = await world(); await w.post();
+  const host = await w.open(HOST), player = await w.open(A), staff = await w.open(STAFF);
+  assert.deepEqual(labels(host.out[0]), ['Manage an event…', 'New event', 'Time zone', 'Refresh']); assert.deepEqual(labels(player.out[0]), ['Refresh']); assert.ok(labels(staff.out[0]).includes('Manage an event…'));
+  assert.deepEqual(labels((await w.press(HOST, 'ev', ['1'])).out[0]), ['Reminder…', 'Edit details', 'Party', 'Add a picture', 'Move', 'Time zone', 'End', 'Delete', '◀ Back']);
+  const before = JSON.stringify(await w.store.get(G, 1));
+  for (const [id, v] of [['ev:1'], ['edit:1'], ['party:1:0'], ['pic:1'], ['move:1'], ['moveto:1', [OTHER]], [`moved:1:${OTHER}`], ['end:1'], ['ended:1'], ['del:1'], ['deleted:1'], ['rem:1', ['-1']], ['add:1', [B]], ['rm:1', [B]]]) { const i = await w.press(A, id, v); assert.match(text(i), /Only this event\u2019s host or staff/, id); assert.ok(!i.modal); }
+  for (const [id, v] of [['create'], ['tz:h'], ['tzset:h', ['UTC']]]) assert.match(text(await w.press(A, id, v)), /Only event hosts and staff/, id);
+  assert.equal(JSON.stringify(await w.store.get(G, 1)), before); assert.deepEqual(await w.roster(), {});
+  w.settings.event_channel = null; assert.match(text(await w.open(HOST)), /Events are off/);
+});
+
+test('a draft keeps its choices, belongs to its host, and survives a form that needs fixing', async () => {
+  const w = await world(), form = await w.create(HOST, { reminder: 180 }), token = form.modal.custom_id.split(':')[2], good = { title: 'Fair', description: 'x', when: 'tomorrow 7pm', max: '' };
+  assert.match(text(await w.press(STAFF, `draft:${token}`)), /form expired/); assert.match(text(await w.submit(STAFF, form.modal, good)), /form expired/); assert.equal(w.sent.length, 0);
+  const bad = await w.submit(HOST, form.modal, { ...good, when: 'whenever' }); assert.match(text(bad), /What you wrote.*whenever/s); assert.deepEqual(ids(bad.out.at(-1)), [`evt:draft:${token}`]);
+  assert.match(text(await w.press(HOST, `draft:${token}`)), /3 hours before/);
+  assert.match(text(await w.submit(HOST, form.modal, good)), /Event posted/); assert.match(text(await w.submit(HOST, form.modal, good)), /form expired/); assert.equal(w.sent.length, 1);
+  assert.match(text(await w.upload(HOST, (await w.press(HOST, 'pic:1')).modal, { contentType: 'application/pdf', size: 1 })), /must be a PNG/);
+});
+
+test('the picture and reminder change on their own, without touching anything else', async () => {
+  const w = await world(); await w.post({ location: 'The Square' }, { timezone: 'Europe/London' }); await w.press(HOST, 'tzset:h', ['UTC']); const was = await w.store.get(G, 1);
+  assert.match(text(await w.press(HOST, 'rem:1', ['-1'])), /No reminder/);
+  assert.match(text(await w.upload(HOST, (await w.press(HOST, 'pic:1')).modal, { contentType: 'image/png', size: 10, url: 'https://x/y.png' })), /Event updated/);
+  const now = await w.store.get(G, 1); assert.equal(now.reminder_minutes, null); assert.match(now.image_name, /png$/); assert.equal(w.sent[0].payload.files[0].name, now.image_name);
+  for (const k of ['title', 'description', 'location', 'timezone', 'max_players', 'role_id']) assert.equal(now[k], was[k], k); assert.equal(+now.starts_at, +was.starts_at);
+  assert.equal(await w.store.zone(HOST), 'UTC', 'the host\u2019s own time zone is left alone');
+  assert.match(text(await w.submit(HOST, (await w.press(HOST, 'tztype:e1')).modal, { zone: 'Nowhere/Land' })), /isn\u2019t a time zone/);
+  assert.match(text(await w.submit(HOST, (await w.press(HOST, 'tztype:e1')).modal, { zone: 'america/halifax' })), /A Frosty Reception/); assert.equal(await w.store.zone(HOST), 'America/Halifax');
+});
+
+test('ending, deleting and changing the party ask or confirm, then show the result', async () => {
+  const w = await world(); await w.post(); await w.click(A, 'going');
+  const people = await w.press(HOST, 'party:1:0'); assert.match(text(people), /Name 2/);
+  assert.match(text(await w.press(HOST, 'add:1', [B], { users: new Map([[B, { bot: true }]]) })), /not a bot/);
+  for (const id of ['end:1', 'del:1']) { await w.press(HOST, id); assert.equal((await w.store.get(G, 1)).status, 'open', id); }
+  assert.match(text(await w.press(HOST, 'deleted:1')), /Event deleted/); assert.equal((await w.store.get(G, 1)).status, 'cancelled'); assert.equal(w.posts.size, 0);
 });

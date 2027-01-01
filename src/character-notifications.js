@@ -50,6 +50,6 @@ export async function notifyChanges(ledger,requestId){
     if(state==='blocked')return 'Discord blocked the player DM. The request is saved in the review post; contact the player there.';
     if(state==='failed')return 'DM delivery failed after retries. The request remains saved; contact the player in the review post.';
     if(state==='obsolete')return 'This request was superseded; no outdated DM was sent.';
-    return 'DM delivery is queued or already processed. Check /ledger-staff character review for delivery status.';
+    return 'DM delivery is queued or already processed. Open the character in `/ledger-staff` to see its delivery status.';
   }catch{return 'The changes were saved, but DM delivery could not be confirmed. It remains queued for retry.';}
 }

@@ -1,4 +1,4 @@
-// The copying half of /ledger-event move. Discord can't move a thread to another channel, so its
+// The copying half of moving an event. Discord can't move a thread to another channel, so its
 // messages are posted again in the new thread through a webhook, with each author's name and
 // picture. Nothing here deletes or changes the old thread. EventBoard (events.js) runs the move.
 import { PermissionFlagsBits as P } from 'discord.js';
